@@ -31,7 +31,7 @@ const isPhone = () => S.forcePhone || new URLSearchParams(location.search).has('
 const S = {
   state: null, version: 0, cal: 0, parent: false, server: null, weather: null, error: '', lastOk: null,
   screen: 'home', ptab: 'queue', kid: '', gtab: '', gStore: null, gEssOnly: false, gKeep: [], todoTag: null, todoSort: 'due', todoShowDone: false,
-  bonus: { member: '', points: 5, reason: '' }, calIndex: [], forcePhone: false, online: true, clearedAt: ls.get('fqb2_cleared', {}), clearedOpen: false,
+  bonus: { member: '', points: 5, reason: '' }, calIndex: [], forcePhone: false, online: true, clearedAt: ls.get('fqb2_cleared', {}), clearedOpen: false, checkedOpen: false, gTagOpen: null,
 };
 function cfg(key, fb) { const v = S.state && S.state.config ? S.state.config[key] : undefined; return v === undefined || v === null || v === '' ? fb : v; }
 const X = {
@@ -175,12 +175,13 @@ const KB = {
   open(opts) {
     return new Promise((resolve) => {
       this.resolve = resolve; this.shift = true; this.mode = opts.emoji ? 'emoji' : 'abc';
+      this.suggest = opts.suggest || null; this.hint = opts.hint || '';
       $('#kb-title').textContent = opts.title || 'Type';
       this.multi = !!(opts.multiline || opts.multi);
       $('#kb-input').style.display = this.multi ? 'none' : ''; $('#kb-area').style.display = this.multi ? '' : 'none';
       $('#kb-input').type = opts.type || 'text'; $('#kb-input').inputMode = opts.inputMode || 'text';
       const inp = this.field(); inp.value = opts.initial || ''; inp.placeholder = opts.placeholder || '';
-      this.draw(); $('#kb').classList.toggle('native', isPhone()); $('#kb').classList.add('open'); setTimeout(() => { inp.focus(); if (isPhone()) inp.setSelectionRange(inp.value.length, inp.value.length); }, 50);
+      this.draw(); this.sugg(); $('#kb').classList.toggle('native', isPhone()); $('#kb').classList.add('open'); setTimeout(() => { inp.focus(); if (isPhone()) inp.setSelectionRange(inp.value.length, inp.value.length); }, 50);
     });
   },
   draw() {
@@ -206,8 +207,18 @@ const KB = {
       return `<button data-k="${esc(k)}">${esc(show)}</button>`;
     }).join('')}</div>`).join('');
   },
+  // suggestions under the field (opts.suggest(text) -> [{value, label?, hint?}]); tapping one answers with its value
+  sugg() {
+    const box = $('#kb-sugg'); if (!box) return;
+    if (!this.suggest) { box.innerHTML = this.hint ? `<span class="kb-hint">${esc(this.hint)}</span>` : ''; box.classList.toggle('on', !!this.hint); return; }
+    const text = this.field().value, list = (this.suggest(text) || []).slice(0, 8);
+    box.innerHTML = list.map(x => `<button data-sg="${esc(x.value)}">${esc(x.label || x.value)}${x.hint ? `<small>${esc(x.hint)}</small>` : ''}</button>`).join('') + (!list.length && this.hint ? `<span class="kb-hint">${esc(this.hint)}</span>` : '');
+    box.classList.toggle('on', !!(list.length || this.hint));
+  },
+  pick(v) { this.close(); if (this.resolve) { const r = this.resolve; this.resolve = null; r(v); } },
   press(k) {
     const inp = this.field();
+    if (k !== 'done' && k !== 'cancel') setTimeout(() => this.sugg(), 0);
     if (k === 'done') { const v = inp.value; this.close(); if (this.resolve) { const r = this.resolve; this.resolve = null; r(v); } return; }
     if (k === 'cancel') { this.close(); if (this.resolve) { const r = this.resolve; this.resolve = null; r(null); } return; }
     if (k.startsWith('mode:')) { this.mode = k.slice(5); this.draw(); return; }
@@ -275,6 +286,7 @@ const Outbox = {
   init() { this.q = ls.get(this.key, []); setInterval(() => this.flush(), 5000); window.addEventListener('online', () => this.flush()); this.banner(); },
   save() { ls.set(this.key, this.q); this.banner(); },
   send(action, body) { this.q.push({ id: xuid(), action, body, t: Date.now() }); this.save(); this.flush(); },
+  forget(gid) { this.recent = this.recent.filter(r => !(r.action === 'setGroceryStatus' && r.body.id === gid)); this.q = this.q.filter(r => !(r.action === 'setGroceryStatus' && r.body.id === gid)); this.save(); },
   overlay() {
     // pending (and just-sent) grocery checks win over whatever the server said a moment ago
     if (!S.state) return;

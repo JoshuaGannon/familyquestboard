@@ -52,15 +52,12 @@
     <!-- GROCERIES -->
     <section class="screen" id="screen-groceries">
       <h1>🛒 Groceries<small id="groc-hint"></small></h1>
-      <div class="gtabs"><button class="gtab" data-gtab="need">🛒 To get <span class="cnt" id="groc-need-cnt">0</span></button><button class="gtab" data-gtab="all">📚 Library <span class="cnt" id="groc-all-cnt">0</span></button><button class="gtab phone-only" data-gtab="store">🏪 In store <span class="cnt" id="groc-store-cnt">0</span></button></div>
       <div class="offline-bar" id="offline-bar"></div>
-      <div class="chips" id="gfilters"></div>
       <div class="groc">
-        <div class="groc-main"><div class="groc-list" id="groc-list"></div><div class="letter-rail" id="letter-rail"></div></div>
-        <aside class="groc-side"><div class="card"><div class="count" id="groc-count">0<small>to buy</small></div></div><button class="btn primary" id="groc-add">＋ Add item</button><button class="btn good" id="groc-clear">🧹 Clear list</button><button class="btn" id="groc-send">📤 Share list</button>
-          <div class="note"><b>To get</b> is the list. <b>Library</b> is everything you buy: tap something to put it on the list. In the store, tap what goes in the cart. Back home, <b>Clear list</b>; tap an item first to keep it. Weekly staples come back on their own (hold an item to set that).</div></aside>
+        <div class="groc-main"><div class="groc-list" id="groc-list"><button class="gadd" id="groc-add"><span class="plus">＋</span><span>Add an item…</span></button><div class="chips" id="gfilters"></div><div id="groc-items"></div></div><div class="letter-rail" id="letter-rail"></div></div>
+        <aside class="groc-side"><div class="card"><div class="count" id="groc-count">0<small>to get</small></div></div><button class="btn primary" id="groc-add2">＋ Add an item</button><button class="btn" id="groc-send">📤 Share list</button><button class="btn ghost" id="groc-mem">📚 Memory</button>
+          <div class="note">Type an item and it’s on the list; things you’ve bought before pop up as you type. Tap an item when it’s in the cart. The <b>🏷</b> on an item tags it with a store (remembered for next time); the store chips at the top filter the list. <b>Memory</b> is everything you’ve ever added.</div></aside>
       </div>
-      <div class="letter-bubble" id="letter-bubble"></div>
     </section>
     <!-- QUESTS -->
     <section class="screen" id="screen-quests">
@@ -95,7 +92,7 @@
 <div class="msg-banner" id="msg-banner"></div>
 
 <!-- keyboard -->
-<div id="kb"><div class="kb-box"><div class="kb-title" id="kb-title"></div><input id="kb-input" autocomplete="off" autocorrect="on" autocapitalize="sentences"><textarea id="kb-area" rows="4"></textarea><div class="kb-rows" id="kb-rows"></div></div></div>
+<div id="kb"><div class="kb-box"><div class="kb-title" id="kb-title"></div><input id="kb-input" autocomplete="off" autocorrect="on" autocapitalize="sentences"><textarea id="kb-area" rows="4"></textarea><div class="kb-sugg" id="kb-sugg"></div><div class="kb-rows" id="kb-rows"></div></div></div>
 <!-- PIN -->
 <div id="pinpad" class="sheet"><div class="sheet-panel pinbox"><h2 id="pin-title">Parent PIN</h2><div class="pin-dots" id="pin-dots"><span></span><span></span><span></span><span></span></div>
   <div class="pin-keys"><button data-pin="1">1</button><button data-pin="2">2</button><button data-pin="3">3</button><button data-pin="4">4</button><button data-pin="5">5</button><button data-pin="6">6</button><button data-pin="7">7</button><button data-pin="8">8</button><button data-pin="9">9</button><button data-pin="cancel" class="soft">Cancel</button><button data-pin="0">0</button><button data-pin="⌫" class="soft">⌫</button></div>
@@ -103,13 +100,13 @@
 <!-- modal -->
 <div id="modal"><div class="modal-box"><div class="m-icon" id="m-icon"></div><h2 id="m-title"></h2><div class="m-body" id="m-body"></div><div class="m-acts"><button class="btn ghost" id="m-alt"></button><span class="spacer"></span><button class="btn ghost" id="m-cancel">Cancel</button><button class="btn primary" id="m-ok">OK</button></div></div></div>
 <!-- editors -->
-<div id="groc-ed" class="sheet"><div class="sheet-panel"><h2 id="ge-title">Add an item</h2>
+<div id="groc-ed" class="sheet"><div class="sheet-panel"><h2 id="ge-title">Edit item</h2>
   <label>Item</label><button class="field" id="ge-name"></button><div class="note hint" id="ge-dup"></div>
   <label>Note <span class="soft">(brand, size, "the big bag"…)</span></label><button class="field" id="ge-note"></button>
-  <label>Store</label><div class="seg" id="ge-store"></div>
+  <label>Store tags</label><div class="seg" id="ge-store"></div>
   <label>Priority</label><div class="seg" id="ge-prio"></div>
   <label>Comes back automatically</label><div class="seg" id="ge-repeat"></div><div class="note hint" id="ge-repeat-note"></div>
-  <div class="actions"><button class="btn bad" id="ge-del">Delete</button><span class="spacer"></span><button class="btn ghost" data-close="groc-ed">Cancel</button><button class="btn" id="ge-addlib">📚 Library only</button><button class="btn primary" id="ge-addlist">🛒 Library + list</button><button class="btn primary" id="ge-save">Save</button></div></div></div>
+  <div class="actions"><button class="btn bad" id="ge-del">Delete</button><span class="spacer"></span><button class="btn ghost" data-close="groc-ed">Cancel</button><button class="btn primary" id="ge-save">Save</button></div></div></div>
 <div id="todo-dt" class="sheet"><div class="sheet-panel wide"><div class="td-head"><button class="box" id="td-box"></button><button class="td-title" id="td-title"></button></div><div class="chips" id="td-chips"></div>
   <label>Notes</label><button class="td-notes" id="td-notes"></button><label>Checklist <span class="soft" id="td-steps-n"></span></label><div class="steps" id="td-steps"></div><div class="row"><button class="btn sm ghost" id="td-addstep">＋ Add a step</button></div>
   <div class="actions"><span class="td-meta" id="td-meta"></span><span class="spacer"></span><button class="btn sm bad" id="td-del">Delete</button><button class="btn sm" id="td-edit">✎ Edit</button><button class="btn sm primary" data-close="todo-dt">Close</button></div></div></div>

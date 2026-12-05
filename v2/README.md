@@ -7,7 +7,7 @@ The same board, rebuilt the way it should have been built the first time:
 - **Parent PIN entered once per device** (phones remember it for 30 days; the wall re-locks when idle). Changing the PIN signs every device out.
 - **Calendar by iCal link** (Google Calendar → Settings → your calendar → *Secret address in iCal format*). Repeats, exceptions and moved instances all handled on the Pi.
 - **Members, quests, rewards, dinner, schedule, alerts, calendars — all edited on the board.** The Sheet is gone; there is a CSV export if you want to look at the data in a spreadsheet.
-- **Same features as v1**: quests with streaks and prizes, approvals with undo, groceries with library / list / in-store (offline), to-dos, board events and reminders, sticky notes, countdowns, photos with the slow pan, display schedule, messages with per-parent pushes, internet access with the family password.
+- **Same features as v1**: quests with streaks and prizes, approvals with undo, a Keep-style grocery list (type → suggestions from memory → check off; store tags; works offline), to-dos, board events and reminders, sticky notes, countdowns, photos with the slow pan, display schedule, messages with per-parent pushes, internet access with the family password.
 
 It runs **next to v1**. v1 stays on port 8080 and keeps working; v2 is on port 8090 with its own data. Nothing in v1 is touched.
 
@@ -53,6 +53,10 @@ Both servers keep running either way, so phones can use whichever they like.
 Parents → **Family → Missed quests** turns it on (off by default; counting starts the day you switch it on, nothing is charged for the past). The family default sets what each miss costs (a ladder like *warning, −5, −10…*), how often a miss counts (every time / every 2nd / only once N pile up), free misses, a cap per run, whether doing the quest resets the ladder, and whether penalties are taken automatically or wait under **Approvals** as *Apply / Forgive*. Any quest can override all of that from its own editor (**If it’s missed → Custom**), or opt out.
 
 Once a day (just after midnight, and whenever the server starts) the Pi looks at the periods that just closed, logs a warning or proposes a penalty, and keeps `kv.alerts` up to date: that is what the home screen shows as the big red/yellow notice (comes back every N minutes, configurable), what the kid’s quest card wears as a badge, and what the “heads-up” push and the parents’ evening digest are built from. **Settings → Board alerts & sounds** picks the effects (glow / pulse / shake / drift / flash), the sound, quiet hours, and lets you test the Pi’s speaker and set its volume (`pi/audio.sh` — PipeWire, PulseAudio or ALSA).
+
+### Groceries
+
+One list. Tap **＋ Add an item**, type, and anything you’ve bought before pops up as a chip under the keyboard (sorted by how often you buy it); the keyboard keeps asking so you can rattle off a whole list. Tap an item when it’s in the cart → it drops into **Checked** at the bottom (tap again to put it back, **Clear checked** when you’re home). The **🏷** on an item tags it with a store; tags are remembered per item, and the store chips at the top filter the list (untagged items show greyed underneath as “might be here too”). **📚 Memory** is everything ever added — tap to put something back on the list, hold to edit or forget it. Weekly staples still come back by themselves (hold an item → *Comes back automatically*).
 
 ## Day to day
 

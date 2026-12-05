@@ -386,10 +386,17 @@ def _do(action, b):  # noqa: C901 - one big switch is clearer than 40 tiny modul
             raise ValueError("Empty item")
         to_list = b.get("list") is not False
         ex = _conn.execute("SELECT id FROM groceries WHERE lower(trim(item))=?", (item.lower(),)).fetchone()
+
+        def bump_freq(gid):  # how often something gets put on the list - memory suggestions sort by it
+            if to_list:
+                f = kv_get("gFreq", {}) or {}
+                f[gid] = int(f.get(gid, 0)) + 1
+                kv_set("gFreq", f)
         if ex:
             ch = {"updated_at": now_iso()}
             if to_list:
                 ch["status"] = "needed"
+                bump_freq(ex["id"])
             for k in ("store", "priority", "repeat"):
                 if b.get(k) is not None:
                     ch[k] = clean_tags(b[k]) if k == "store" else ("nice" if b[k] == "nice" else "") if k == "priority" else str(b[k])
@@ -401,6 +408,7 @@ def _do(action, b):  # noqa: C901 - one big switch is clearer than 40 tiny modul
         _insert("groceries", {"id": gid, "item": item, "note": b.get("note", ""), "status": "needed" if to_list else "",
                               "store": clean_tags(b.get("store")), "priority": "nice" if b.get("priority") == "nice" else "",
                               "repeat": b.get("repeat", ""), "added_by": b.get("by", "Wall"), "updated_at": now_iso()})
+        bump_freq(gid)
         return {"ok": True, "id": gid}
     if action == "updateGrocery":
         ch = {"updated_at": now_iso()}
@@ -416,6 +424,10 @@ def _do(action, b):  # noqa: C901 - one big switch is clearer than 40 tiny modul
         return
     if action == "deleteGrocery":
         _delete("groceries", b.get("id"))
+        f = kv_get("gFreq", {}) or {}
+        if b.get("id") in f:
+            f.pop(b.get("id"), None)
+            kv_set("gFreq", f)
         return
     if action == "clearList":
         keep = set(b.get("keep") or [])

@@ -20,6 +20,8 @@ function bind() {
   on($('#msg-banner'), 'click', () => { const cid = $('#msg-banner').dataset.cid; $('#msg-banner').classList.remove('on'); if (cid) { showScreen('messages'); Msg.open(cid); } });
   // keyboard
   on($('#kb-rows'), 'click', e => { const b = e.target.closest('[data-k]'); if (b) KB.press(b.dataset.k); });
+  on($('#kb-input'), 'input', () => KB.sugg());
+  on($('#kb-sugg'), 'click', e => { const b = e.target.closest('[data-sg]'); if (b) KB.pick(b.dataset.sg); });
   on($('#kb-input'), 'keydown', e => { if (e.key === 'Enter') { e.preventDefault(); KB.press('done'); } if (e.key === 'Escape') KB.press('cancel'); });
   on($('#kb-area'), 'keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) KB.press('done'); if (e.key === 'Escape') KB.press('cancel'); });
   on($('#kb'), 'click', e => { if (e.target.id === 'kb') KB.press('cancel'); });
@@ -116,26 +118,38 @@ function bind() {
   });
 
   /* ---------- groceries ---------- */
-  on($('.gtabs'), 'click', e => { const b = e.target.closest('.gtab'); if (b) { S.gtab = b.dataset.gtab; S.gKeep = []; renderGroceries(); } });
-  on($('#gfilters'), 'click', e => { if (e.target.closest('#groc-essonly')) { S.gEssOnly = !S.gEssOnly; renderGroceries(); return; } const b = e.target.closest('[data-store]'); if (b) { S.gStore = b.dataset.store || null; renderGroceries(); } });
-  on($('#groc-add'), 'click', () => GE.open(null, ''));
-  on($('#groc-send'), 'click', shareList);
-  on($('#groc-clear'), 'click', async () => {
-    if (S.gtab === 'store') { await act('clearPurchased', {}, { toast: 'Cart cleared ✓' }); return; }
-    const needed = (S.state.groceries || []).filter(g => gStatus(g) !== ''), keep = S.gKeep.filter(id => needed.some(g => g.id === id));
-    if (!await Modal.confirm({ icon: '🧹', title: keep.length ? `Clear all but ${keep.length}?` : 'Clear the list?', body: keep.length ? 'Kept items stay on the list; everything else is marked stocked.' : 'Everything is marked stocked. Weekly staples come back on their own.', ok: 'Clear' })) return;
-    S.gKeep = []; await act('clearList', { keep }, { toast: 'List cleared' });
+  on($('#gfilters'), 'click', e => {
+    if (e.target.closest('#groc-essonly')) { S.gEssOnly = !S.gEssOnly; renderGroceries(); return; }
+    if (e.target.closest('[data-memtab]')) { S.gtab = S.gtab === 'mem' ? 'list' : 'mem'; renderGroceries(); return; }
+    if (e.target.closest('[data-share]')) return shareList();
+    const b = e.target.closest('[data-store]'); if (b) { S.gStore = b.dataset.store || null; renderGroceries(); }
   });
-  const gPressed = longPress($('#groc-list'), '.gchip, .gitem, .sitem:not([data-restore])', (b) => { const g = (S.state.groceries || []).find(x => x.id === b.dataset.id); if (g) GE.open(g); });
-  on($('#groc-list'), 'click', e => {
+  on($('#groc-add'), 'click', () => quickAdd(true)); on($('#groc-add2'), 'click', () => quickAdd(true));
+  on($('#groc-send'), 'click', shareList);
+  on($('#groc-mem'), 'click', () => { S.gtab = S.gtab === 'mem' ? 'list' : 'mem'; renderGroceries(); });
+  const setStatus = (g, st) => { g.status = st; g.updated_at = new Date().toISOString(); renderGroceries(); Outbox.send('setGroceryStatus', { id: g.id, status: st }); };
+  const gPressed = longPress($('#groc-items'), '.gchip, .krow', (b) => { const g = (S.state.groceries || []).find(x => x.id === b.dataset.id); if (g) GE.open(g); });
+  on($('#groc-items'), 'click', async e => {
     if (gPressed()) return;
-    if (e.target.closest('[data-toggle-cleared]')) { S.clearedOpen = !S.clearedOpen; renderGroceries(); return; }
-    const rs = e.target.closest('[data-restore]'); if (rs) { const g = (S.state.groceries || []).find(x => x.id === rs.dataset.restore); if (g) { g.status = 'needed'; delete S.clearedAt[g.id]; ls.set('fqb2_cleared', S.clearedAt); renderGroceries(); Outbox.send('setGroceryStatus', { id: g.id, status: 'needed' }); toast(`${g.item} is back on the list`); } return; }
-    const b = e.target.closest('.gchip, .gitem, .sitem'); if (!b) return;
-    const g = (S.state.groceries || []).find(x => x.id === b.dataset.id); if (!g) return;
-    if (S.gtab === 'store') { g.status = 'cart'; S.clearedAt[g.id] = Date.now(); ls.set('fqb2_cleared', S.clearedAt); renderGroceries(); Outbox.send('setGroceryStatus', { id: g.id, status: 'cart' }); return; }
-    if (S.gtab === 'need') { const i = S.gKeep.indexOf(g.id); if (i >= 0) S.gKeep.splice(i, 1); else S.gKeep.push(g.id); renderGroceries(); return; }
-    const next = gStatus(g) === '' ? 'needed' : ''; g.status = next; renderGroceries(); act('setGroceryStatus', { id: g.id, status: next });
+    const G = (id) => (S.state.groceries || []).find(x => x.id === id);
+    if (e.target.closest('[data-toggle-checked]')) { S.checkedOpen = !S.checkedOpen; renderGroceries(); return; }
+    if (e.target.closest('[data-clear-checked]')) { (S.state.groceries || []).filter(g => gStatus(g) === 'cart').forEach(g => Outbox.forget(g.id)); await act('clearPurchased', {}, { toast: 'Checked items cleared ✓' }); return; }
+    const te = e.target.closest('[data-tagedit]'); if (te) { S.gTagOpen = S.gTagOpen === te.dataset.tagedit ? null : te.dataset.tagedit; renderGroceries(); return; }
+    const trow = e.target.closest('[data-tagrow]');
+    if (trow) {
+      const g = G(trow.dataset.tagrow); if (!g) return;
+      const setTags = (arr) => { g.store = arr.join(', '); renderGroceries(); act('updateGrocery', { id: g.id, store: g.store }); };
+      const tt = e.target.closest('[data-tagtoggle]'); if (tt) { const k = tt.dataset.tagtoggle, cur = storesOf(g), i = cur.findIndex(x => x.toLowerCase() === k); if (i >= 0) cur.splice(i, 1); else cur.push(allStores().find(x => x.toLowerCase() === k) || k); setTags(cur); return; }
+      if (e.target.closest('[data-tagnew]')) { const v = await KB.open({ title: 'New store', placeholder: 'e.g. Costco' }); if (v && v.trim()) { const cur = storesOf(g); if (!cur.some(x => x.toLowerCase() === v.trim().toLowerCase())) cur.push(v.trim()); setTags(cur); } return; }
+      if (e.target.closest('[data-tagclose]')) { S.gTagOpen = null; renderGroceries(); }
+      return;
+    }
+    const ck = e.target.closest('[data-check]'); if (ck) { const g = G(ck.dataset.check); if (g) setStatus(g, gStatus(g) === 'cart' ? 'needed' : 'cart'); return; }
+    const chip = e.target.closest('.gchip'); if (chip) {
+      const g = G(chip.dataset.id); if (!g) return;
+      if (gStatus(g) === 'needed') { toast(`${g.item} is already on the list`); return; }
+      Outbox.forget(g.id); g.status = 'needed'; renderGroceries(); act('addGrocery', { item: g.item, list: true, by: Me.who() }, { toast: `${g.item} added 🛒` });
+    }
   });
   const rail = $('#letter-rail'), bubble = $('#letter-bubble');
   const railAt = (y) => { const r = rail.getBoundingClientRect(), i = Math.floor((y - r.top) / r.height * LETTERS.length); return LETTERS[Math.min(LETTERS.length - 1, Math.max(0, i))]; };
@@ -147,7 +161,7 @@ function bind() {
     const s = GE.state; if (!s) return;
     if (e.target.closest('#ge-name')) return GE.editName();
     if (e.target.closest('#ge-note')) { const v = await KB.open({ title: 'Note', initial: s.note, placeholder: 'brand, size, flavor…' }); if (v !== null && GE.state) { GE.state.note = v; GE.draw(); } return; }
-    if (e.target.closest('#ge-save')) return GE.save(); if (e.target.closest('#ge-addlist')) return GE.add(true); if (e.target.closest('#ge-addlib')) return GE.add(false); if (e.target.closest('#ge-del')) return GE.del();
+    if (e.target.closest('#ge-save')) return GE.save(); if (e.target.closest('#ge-del')) return GE.del();
     const st = e.target.closest('[data-store]'); if (st) { const x = st.dataset.store; if (!x) s.stores = []; else { const i = s.stores.findIndex(y => y.toLowerCase() === x.toLowerCase()); if (i >= 0) s.stores.splice(i, 1); else s.stores.push(x); } GE.draw(); return; }
     if (e.target.closest('[data-newstore]')) { const v = await KB.open({ title: 'New store', placeholder: 'e.g. Costco' }); if (v && GE.state && !GE.state.stores.some(y => y.toLowerCase() === v.toLowerCase())) GE.state.stores.push(v.trim()); GE.draw(); return; }
     const p = e.target.closest('[data-prio]'); if (p) { s.nice = p.dataset.prio === 'nice'; GE.draw(); return; }

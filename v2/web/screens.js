@@ -226,50 +226,41 @@ const metaHtml = (g) => { const st = storesOf(g), r = gRepeat(g); return (st.len
 function renderGroceries() {
   const everything = (S.state.groceries || []).filter(g => g.item).slice().sort(byName);
   const storeNames = {}; everything.forEach(g => storesOf(g).forEach(x => { storeNames[x.toLowerCase()] = storeNames[x.toLowerCase()] || x; }));
-  const all = everything.filter(g => (!S.gStore || storesOf(g).some(x => x.toLowerCase() === S.gStore)) && (!S.gEssOnly || !isNice(g)));
-  const needed = all.filter(g => gStatus(g) !== ''), toBuy = needed.length, allNeeded = everything.filter(g => gStatus(g) !== '').length;
-  if (!S.gtab) S.gtab = allNeeded ? 'need' : 'all';
-  if (S.gtab === 'store' && !isPhone()) S.gtab = 'need';
-  $$('.gtab').forEach(b => b.classList.toggle('active', b.dataset.gtab === S.gtab));
-  $('#groc-need-cnt').textContent = allNeeded; $('#groc-all-cnt').textContent = everything.length; $('#groc-store-cnt').textContent = everything.filter(g => gStatus(g) === 'needed').length;
-  $('.groc').classList.toggle('store-mode', S.gtab === 'store'); $('#groc-add').textContent = S.gtab === 'store' ? '＋ Add' : '＋ Add item';
   const storeKeys = Object.keys(storeNames).sort((a, b) => a.localeCompare(b));
-  const cntFor = (k) => everything.filter(g => (S.gtab === 'need' ? gStatus(g) !== '' : true) && storesOf(g).some(x => x.toLowerCase() === k)).length;
-  $('#gfilters').innerHTML = (storeKeys.length ? `<button class="${S.gStore ? '' : 'on'}" data-store="">All stores</button>` + storeKeys.map(k => `<button class="${S.gStore === k ? 'on' : ''}" data-store="${esc(k)}">${esc(storeNames[k])} <span class="n">${cntFor(k)}</span></button>`).join('') + `<span class="spacer"></span>` : '') + `<button class="toggle ${S.gEssOnly ? 'on' : ''}" id="groc-essonly">${S.gEssOnly ? '✓ Essentials only' : 'Essentials only'}</button>`;
-  const keeping = S.gKeep.filter(id => everything.some(g => g.id === id && gStatus(g) !== '')).length;
-  $('#groc-count').innerHTML = `${needed.length}<small>${needed.length === 1 ? 'item' : 'items'} to buy${S.gStore ? ` at ${esc(storeNames[S.gStore])}` : ''}${keeping ? ` · keeping ${keeping}` : ''}</small>`;
-  $('#groc-clear').style.display = toBuy && S.gtab === 'need' ? '' : 'none'; $('#groc-clear').textContent = keeping ? `🧹 Clear all but ${keeping}` : '🧹 Clear list';
-  $('#groc-send').style.display = needed.length && S.gtab === 'need' ? '' : 'none';
-  $('#groc-hint').textContent = S.gtab === 'need' ? 'what to get · back home, tap what you still need and clear the rest' : S.gtab === 'store' ? 'tap what’s in the cart · works offline' : 'tap anything you’re out of to put it on the list · hold to edit';
-  const list = $('#groc-list'), rail = $('#letter-rail');
-  if (S.gtab === 'need') {
+  if (S.gStore && !storeNames[S.gStore]) S.gStore = null;
+  const onList = everything.filter(g => gStatus(g) !== '');
+  const open_ = onList.filter(g => gStatus(g) === 'needed'), checked = onList.filter(g => gStatus(g) === 'cart');
+  const mem = S.gtab === 'mem';
+  const inStore = (g) => !S.gStore || storesOf(g).some(x => x.toLowerCase() === S.gStore);
+  const cntFor = (k) => open_.filter(g => storesOf(g).some(x => x.toLowerCase() === k)).length;
+  $('#groc-hint').textContent = mem ? 'everything you’ve ever added · tap to put it on the list · hold to edit' : S.gStore ? `at ${storeNames[S.gStore]} · tap when it’s in the cart` : 'tap when it’s in the cart · hold an item to edit';
+  $('#groc-count').innerHTML = `${open_.length}<small>${open_.length === 1 ? 'item' : 'items'} to get${checked.length ? ` · ${checked.length} in the cart` : ''}</small>`;
+  $('#groc-send').style.display = open_.length && !mem ? '' : 'none';
+  $('#groc-mem').textContent = mem ? '← Back to the list' : `📚 Memory · ${everything.length}`;
+  $('#groc-add').style.display = mem ? 'none' : '';
+  const stores = storeKeys.length ? `<button class="${S.gStore ? '' : 'on'}" data-store="">All</button>` + storeKeys.map(k => `<button class="${S.gStore === k ? 'on' : ''}" data-store="${esc(k)}">🏷 ${esc(storeNames[k])}${!mem && cntFor(k) ? ` <span class="n">${cntFor(k)}</span>` : ''}</button>`).join('') : '';
+  $('#gfilters').innerHTML = stores + `<span class="spacer"></span><button class="toggle ${S.gEssOnly ? 'on' : ''}" id="groc-essonly">${S.gEssOnly ? '✓ Essentials' : '☆ Essentials'}</button><button class="memtab ${mem ? 'on' : ''}" data-memtab title="Memory">📚</button>${open_.length && !mem ? `<button class="memtab" data-share title="Share the list">📤</button>` : ''}`;
+  const list = $('#groc-items'), rail = $('#letter-rail');
+  const tagRow = (g) => S.gTagOpen !== g.id ? '' : `<div class="ktagrow" data-tagrow="${esc(g.id)}">${storeKeys.map(k => `<button data-tagtoggle="${esc(k)}" class="${storesOf(g).some(x => x.toLowerCase() === k) ? 'on' : ''}">${esc(storeNames[k])}</button>`).join('')}<button class="newtag" data-tagnew>＋ store</button><button class="close" data-tagclose>Done</button></div>`;
+  const tags = (g) => `<span class="ktags">${storesOf(g).map(t => `<span class="ktag">${esc(t)}</span>`).join('')}<button class="ktag add ${S.gTagOpen === g.id ? 'on' : ''}" data-tagedit="${esc(g.id)}">🏷</button></span>`;
+  const row = (g, cls) => { const sub = [g.note, isNice(g) ? '☆ if they have it' : ''].filter(Boolean).join(' · '); return `<div class="krow ${cls || ''} ${gStatus(g) === 'cart' ? 'done' : ''}" data-id="${esc(g.id)}"><button class="kbox" data-check="${esc(g.id)}">${gStatus(g) === 'cart' ? '✓' : ''}</button><button class="kmain" data-check="${esc(g.id)}"><span class="name">${esc(g.item)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</button>${tags(g)}</div>${tagRow(g)}`; };
+  if (!mem) {
     rail.classList.add('hidden');
-    const row = (g) => { const k = S.gKeep.includes(g.id); return `<button class="gitem ${k ? 'keep' : ''} ${isNice(g) ? 'nice' : ''}" data-id="${esc(g.id)}"><span class="box">${k ? '📌' : ''}</span><span><div class="name">${esc(g.item)}</div>${g.note ? `<div class="note">${esc(g.note)}</div>` : ''}${metaHtml(g)}</span>${k ? '<span class="keeplbl">KEEPING</span>' : ''}</button>`; };
-    const groups = groupByStore(needed), multi = groups.length > 1 || (groups.length === 1 && groups[0].store !== 'Any store');
-    list.innerHTML = toBuy ? groups.map(grp => (multi ? `<div class="shead">🏬 ${esc(grp.store)} <span class="n">${grp.items.length}</span></div>` : '') + `<div class="cgrid">${grp.items.map(row).join('')}</div>`).join('')
-      : `<div class="empty">${S.gStore || S.gEssOnly ? 'Nothing needed with this filter' : "Nothing on the list — everything's stocked 🎉"}<br><span style="font-size:16px">Open <b>Library</b> and tap what you're out of.</span></div>`;
-    return;
-  }
-  if (S.gtab === 'store') {
-    rail.classList.add('hidden');
-    const bought = needed.filter(g => gStatus(g) === 'cart').length, left = needed.filter(g => gStatus(g) !== 'cart');
-    $('#groc-count').innerHTML = `${left.length}<small>left${bought ? ` · ${bought} in cart` : ''}</small>`;
-    $('#groc-clear').style.display = bought ? '' : 'none'; $('#groc-clear').textContent = `Clear ${bought} bought`; $('#groc-send').style.display = 'none';
-    const row = (g) => { const sub = [g.note, isNice(g) ? 'if they have it' : ''].filter(Boolean).join(' · '); return `<button class="sitem" data-id="${esc(g.id)}"><span class="ck"></span><span class="nm">${esc(g.item)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span></button>`; };
-    const groups = groupByStore(left), multi = groups.length > 1 || (groups.length === 1 && groups[0].store !== 'Any store');
-    // tapped in the last 3 hours: a collapsible strip at the bottom, tap to put one back
-    const cutoff = Date.now() - 3 * 3600000;
-    const recent = needed.filter(g => gStatus(g) === 'cart').map(g => ({ g, t: S.clearedAt[g.id] || (g.updated_at ? toDate(g.updated_at).getTime() : 0) })).filter(x => x.t >= cutoff).sort((a, b) => b.t - a.t);
-    const recentHtml = recent.length ? `<div class="cleared ${S.clearedOpen ? 'open' : ''}"><button class="clhd" data-toggle-cleared><span>Recently cleared · ${recent.length}</span><span class="chev">${S.clearedOpen ? '▾' : '▸'}</span></button>
-      ${S.clearedOpen ? `<div class="slist">${recent.map(({ g, t }) => `<button class="sitem cart" data-restore="${esc(g.id)}"><span class="ck">✓</span><span class="nm"><s>${esc(g.item)}</s><span class="sub">${esc(relTime(new Date(t).toISOString()))} · tap to put back</span></span></button>`).join('')}</div>` : ''}</div>` : '';
-    list.innerHTML = (left.length ? groups.map(grp => (multi ? `<div class="slhead">${esc(grp.store)} · ${grp.items.length}</div>` : '') + `<div class="slist">${grp.items.map(row).join('')}</div>`).join('')
-      : `<div class="empty">${needed.length ? 'All in the cart 🎉' : 'Nothing on the list 🎉'}</div>`) + recentHtml;
+    const ess = (arr) => S.gEssOnly ? arr.filter(g => !isNice(g)) : arr;
+    const sortf = (a, b) => (isNice(a) ? 1 : 0) - (isNice(b) ? 1 : 0) || byName(a, b);
+    const here = ess(open_.filter(inStore)).sort(sortf), maybe = S.gStore ? ess(open_.filter(g => !storesOf(g).length)).sort(sortf) : [];
+    const done = ess(checked.filter(g => inStore(g) || (S.gStore && !storesOf(g).length))).sort((a, b) => toDate(b.updated_at) - toDate(a.updated_at));
+    let h = here.length ? `<div class="klist">${here.map(g => row(g)).join('')}</div>` : `<div class="empty">${S.gStore ? `Nothing tagged ${esc(storeNames[S.gStore])} right now` : open_.length ? 'Nothing matches that filter' : checked.length ? 'All in the cart 🎉' : 'The list is empty 🎉<br><span style="font-size:16px">Tap <b>＋ Add an item</b>, or pick from <b>📚 Memory</b>.</span>'}</div>`;
+    if (maybe.length) h += `<div class="khead">Might be here too · no store tag</div><div class="klist maybe">${maybe.map(g => row(g, 'maybe')).join('')}</div>`;
+    if (done.length) h += `<div class="cleared kdone ${S.checkedOpen ? 'open' : ''}"><button class="clhd" data-toggle-checked><span>Checked · ${done.length}</span><span class="chev">${S.checkedOpen ? '▾' : '▸'}</span></button>${S.checkedOpen ? `<div class="klist">${done.map(g => row(g)).join('')}</div><div class="row" style="margin-top:10px"><button class="btn sm good" data-clear-checked>🧹 Clear checked · ${done.length}</button><span class="note hint" style="margin:0">Cleared items stay in Memory and come straight back when you type them.</span></div>` : ''}</div>`;
+    list.innerHTML = h;
     return;
   }
   rail.classList.remove('hidden');
+  const all = everything.filter(g => inStore(g) && (!S.gEssOnly || !isNice(g)));
   const groups = {}; all.forEach(g => { (groups[gLetter(g)] = groups[gLetter(g)] || []).push(g); });
-  const chip = (g) => { const s = gStatus(g); return `<button class="gchip ${s} ${isNice(g) ? 'nice' : ''}" data-id="${esc(g.id)}"><span class="box">${s === 'cart' ? '✓' : s === 'needed' ? '🛒' : ''}</span><span><div class="name">${esc(g.item)}</div>${g.note ? `<div class="note">${esc(g.note)}</div>` : ''}${metaHtml(g)}</span></button>`; };
-  list.innerHTML = all.length ? LETTERS.filter(L => groups[L]).map(L => `<div class="lsec" data-letter="${L}"><div class="lhead">${L}</div><div class="lgrid">${groups[L].map(chip).join('')}</div></div>`).join('') : `<div class="empty">Nothing here yet — tap <b>＋ Add item</b>.</div>`;
+  const chip = (g) => { const st = gStatus(g); return `<button class="gchip ${st} ${isNice(g) ? 'nice' : ''}" data-id="${esc(g.id)}"><span class="box">${st === 'cart' ? '✓' : st === 'needed' ? '🛒' : ''}</span><span><div class="name">${esc(g.item)}</div><div class="note">${esc([storesOf(g).join(', '), g.note].filter(Boolean).join(' · '))}</div></span></button>`; };
+  list.innerHTML = all.length ? LETTERS.filter(L => groups[L]).map(L => `<div class="lsec" data-letter="${L}"><div class="lhead">${L}</div><div class="lgrid">${groups[L].map(chip).join('')}</div></div>`).join('') : `<div class="empty">Nothing remembered yet — add something to the list and it’ll be here.</div>`;
   rail.innerHTML = LETTERS.map(L => `<span data-l="${L}" class="${groups[L] ? '' : 'muted'}" style="${groups[L] ? '' : 'opacity:.3'}">${L}</span>`).join('');
 }
 function jumpToLetter(L) {
@@ -277,41 +268,53 @@ function jumpToLetter(L) {
   if (isPhone()) sec.scrollIntoView({ block: 'start', behavior: 'instant' }); else $('#groc-list').scrollTo({ top: sec.offsetTop, behavior: 'instant' });
   $$('#letter-rail span').forEach(s => s.classList.toggle('cur', s.dataset.l === L)); return true;
 }
+/* quick add: type, pick from memory as you go, keeps asking until you stop */
+function memorySuggest(text) {
+  const t = text.trim().toLowerCase(), all = (S.state.groceries || []).filter(g => g.item);
+  const score = (g) => { const n = g.item.toLowerCase(); return n === t ? 0 : n.startsWith(t) ? 1 : n.split(/\s+/).some(w => w.startsWith(t)) ? 2 : n.includes(t) ? 3 : 9; };
+  const freq = (g) => (S.state.extras && S.state.extras.gFreq && S.state.extras.gFreq[g.id]) || 0;
+  const pool = t ? all.filter(g => score(g) < 9) : all.filter(g => gStatus(g) === '').sort((a, b) => freq(b) - freq(a) || toDate(b.updated_at) - toDate(a.updated_at)).slice(0, 8);
+  pool.sort((a, b) => score(a) - score(b) || freq(b) - freq(a) || byName(a, b));
+  return pool.slice(0, 8).map(g => ({ value: g.item, hint: gStatus(g) === 'needed' ? 'on the list' : gStatus(g) === 'cart' ? 'in the cart' : storesOf(g).join(', ') || '' }));
+}
+async function quickAdd(first) {
+  const v = await KB.open({ title: first ? 'Add to the list' : 'Add another? (Done with nothing typed to stop)', placeholder: 'e.g. Milk', suggest: memorySuggest });
+  if (v === null || !v.trim()) return;
+  const name = v.trim(), ex = (S.state.groceries || []).find(g => g.item.trim().toLowerCase() === name.toLowerCase());
+  if (ex && gStatus(ex) === 'needed') toast(`${ex.item} is already on the list`);
+  else { if (ex) Outbox.forget(ex.id); const store = !ex && S.gStore ? (allStores().find(x => x.toLowerCase() === S.gStore) || S.gStore) : undefined; await act('addGrocery', { item: name, list: true, store, by: Me.who() }, { toast: `${ex ? ex.item : name} added 🛒` }); }
+  setTimeout(() => quickAdd(false), 150);
+}
 const GE = {
   state: null,
   open(g, presetName) {
     this.state = g ? { id: g.id, name: g.item, note: g.note || '', stores: storesOf(g), nice: isNice(g), repeat: gRepeat(g) } : { name: presetName || '', note: '', stores: [], nice: false, repeat: '' };
-    if (!g && S.gStore) { const disp = allStores().find(x => x.toLowerCase() === S.gStore); this.state.stores = [disp || S.gStore]; }
-    $('#ge-title').textContent = g ? 'Edit item' : 'Add an item';
-    $('#ge-del').style.display = g ? '' : 'none'; $('#ge-save').style.display = g ? '' : 'none'; $('#ge-addlist').style.display = $('#ge-addlib').style.display = g ? 'none' : '';
-    this.draw(); Sheet.open('groc-ed'); if (!g && !presetName) setTimeout(() => this.editName(), 80);
+    $('#ge-title').textContent = g ? 'Edit item' : 'New item';
+    $('#ge-del').style.display = g ? '' : 'none';
+    this.draw(); Sheet.open('groc-ed');
   },
   close() { Sheet.close('groc-ed'); this.state = null; },
   async editName() { const v = await KB.open({ title: 'Item name', initial: this.state.name, placeholder: 'e.g. Apples' }); if (v !== null && this.state) { this.state.name = v; this.draw(); } },
   draw() {
     const s = this.state; if (!s) return;
     const nf = $('#ge-name'); nf.textContent = s.name || 'Tap to type the item…'; nf.classList.toggle('ph', !s.name);
-    const dup = !s.id && s.name.trim() && (S.state.groceries || []).find(g => g.item.trim().toLowerCase() === s.name.trim().toLowerCase());
-    $('#ge-dup').textContent = dup ? `“${dup.item}” is already in your library — adding will update it${gStatus(dup) ? ' (it’s already on the list)' : ''}.` : '';
+    const dup = s.name.trim() && (S.state.groceries || []).find(g => g.id !== s.id && g.item.trim().toLowerCase() === s.name.trim().toLowerCase());
+    $('#ge-dup').textContent = dup ? `“${dup.item}” already exists in Memory.` : '';
     const tf = $('#ge-note'); tf.textContent = s.note || 'Optional'; tf.classList.toggle('ph', !s.note);
     const stores = allStores(); s.stores.forEach(x => { if (!stores.some(y => y.toLowerCase() === x.toLowerCase())) stores.push(x); });
     $('#ge-store').innerHTML = `<button data-store="" class="${s.stores.length ? '' : 'on info'}">Any store</button>` + stores.map(x => `<button data-store="${esc(x)}" class="${s.stores.some(y => y.toLowerCase() === x.toLowerCase()) ? 'on info' : ''}">${esc(x)}</button>`).join('') + `<button class="newtag" data-newstore>＋ store</button>`;
     $('#ge-prio').innerHTML = `<button data-prio="" class="${s.nice ? '' : 'on'}">⭐ Essential</button><button data-prio="nice" class="${s.nice ? 'on' : ''}">☆ Nice to have</button>`;
     $('#ge-repeat').innerHTML = [['', 'Only when I add it'], ['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly']].map(x => `<button data-grepeat="${x[0]}" class="${s.repeat === x[0] ? 'on good' : ''}">${x[0] ? '↻ ' : ''}${x[1]}</button>`).join('');
-    $('#ge-repeat-note').textContent = s.repeat ? `Goes back on the list ${repeatLabel(s.repeat).toLowerCase()} after you clear it.` : '';
-  },
-  async add(toList) {
-    const s = this.state; if (!s.name.trim()) { toast('Type the item name first', true); return; }
-    const body = { item: s.name.trim(), note: s.note, store: s.stores.join(', '), priority: s.nice ? 'nice' : '', repeat: s.repeat, list: toList, by: Me.who() };
-    this.close(); if (toList) S.gtab = 'need';
-    const r = await act('addGrocery', body, { toast: toList ? `${body.item} added to the list 🛒` : `${body.item} saved to your library` });
-    if (r && r.existed && toList) { /* server already marked it needed */ }
+    $('#ge-repeat-note').textContent = s.repeat ? `Goes back on the list ${repeatLabel(s.repeat).toLowerCase()} after it’s cleared.` : '';
   },
   async save() {
     const s = this.state; if (!s.name.trim()) { toast('Give the item a name first', true); return; }
-    this.close(); await act('updateGrocery', { id: s.id, item: s.name.trim(), note: s.note, store: s.stores.join(', '), priority: s.nice ? 'nice' : '', repeat: s.repeat }, { toast: 'Item updated' });
+    this.close();
+    const body = { item: s.name.trim(), note: s.note, store: s.stores.join(', '), priority: s.nice ? 'nice' : '', repeat: s.repeat };
+    if (s.id) await act('updateGrocery', Object.assign({ id: s.id }, body), { toast: 'Item updated' });
+    else await act('addGrocery', Object.assign({ list: true, by: Me.who() }, body), { toast: `${body.item} added 🛒` });
   },
-  async del() { const s = this.state; if (!await Modal.confirm({ icon: '🗑️', title: `Remove ${s.name}?`, body: 'It comes off the library. You can always add it again.', ok: 'Remove', okClass: 'bad' })) return; this.close(); act('deleteGrocery', { id: s.id }, { toast: `Removed ${s.name}` }); },
+  async del() { const s = this.state; if (!await Modal.confirm({ icon: '🗑️', title: `Forget ${s.name}?`, body: 'It comes off the list and out of Memory. You can always add it again.', ok: 'Forget it', okClass: 'bad' })) return; this.close(); act('deleteGrocery', { id: s.id }, { toast: `Removed ${s.name}` }); },
 };
 async function shareList() {
   const needed = (S.state.groceries || []).filter(g => gStatus(g) === 'needed');

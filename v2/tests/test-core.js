@@ -118,12 +118,39 @@ const assert = (c, m) => { if (!c) { console.log('  FAIL:', m); process.exitCode
   assert(/Zoe/.test(await txt('#pbody')), 'member added');
   // settings: calendar feed add (bad url rejected), pin change flow skipped
   await wall.click('[data-ptab="settings"]'); assert(/Import from v1/.test(await txt('#pbody')), 'settings has import');
-  // --- groceries
+  // --- groceries (Keep-style list: type → suggestions from memory → check off → tags)
   await wall.click('[data-screen="groceries"]'); await wall.waitForTimeout(300);
-  await wall.click('#groc-add'); await wall.waitForTimeout(300); await type(wall, 'Oat milk'); await wall.click('#ge-store [data-store="Costco"]'); await wall.click('#ge-addlib'); await wall.waitForTimeout(900);
-  await wall.click('[data-gtab="all"]'); await wall.waitForTimeout(200); assert(await wall.locator('.gchip', { hasText: 'Oat milk' }).count() === 1 && !(await wall.locator('.gchip', { hasText: 'Oat milk' }).getAttribute('class')).includes('needed'), 'library-only item not on list');
-  await wall.locator('.gchip', { hasText: 'Oat milk' }).click(); await wall.waitForTimeout(800); assert((await wall.locator('.gchip', { hasText: 'Oat milk' }).getAttribute('class')).includes('needed'), 'tap library item → needed');
-  await wall.click('[data-gtab="need"]'); await wall.waitForTimeout(200); assert(await wall.locator('.gitem', { hasText: 'Oat milk' }).count() === 1, 'on the list');
+  const nOpen = await wall.locator('#groc-items .krow:not(.done)').count(); assert(nOpen > 3, 'list shows items to get');
+  await wall.click('#groc-add'); await wall.waitForTimeout(300); await wall.fill('#kb-input', 'mi'); await wall.evaluate(() => KB.sugg()); await wall.waitForTimeout(100);
+  assert(await wall.locator('#kb-sugg [data-sg]').count() >= 1 && /Milk/i.test(await txt('#kb-sugg')), 'typing shows memory suggestions');
+  await wall.fill('#kb-input', 'Oat milk'); await wall.click('#kb-rows [data-k="done"]:visible'); await wall.waitForTimeout(900);
+  assert(await wall.locator('#groc-items .krow', { hasText: 'Oat milk' }).count() === 1, 'typed item lands on the list');
+  assert(await wall.locator('#kb.open').count() === 1, 'keyboard asks for another'); await wall.click('#kb-rows [data-k="cancel"]:visible'); await wall.waitForTimeout(200);
+  // tag it with a store from the row
+  const oat = wall.locator('#groc-items .krow', { hasText: 'Oat milk' });
+  await oat.locator('[data-tagedit]').click(); await wall.waitForTimeout(200); assert(await wall.locator('.ktagrow').count() === 1, 'tag row opens');
+  await wall.locator('.ktagrow [data-tagtoggle="costco"]').click(); await wall.waitForTimeout(800);
+  assert(/Costco/.test(await oat.textContent()), 'store tag added to the item');
+  await wall.locator('.ktagrow [data-tagclose]').click(); await wall.waitForTimeout(100);
+  // filter by store: tagged first, untagged greyed under "might be here too"
+  await wall.click('#gfilters [data-store="costco"]'); await wall.waitForTimeout(200);
+  assert(await wall.locator('#groc-items .klist:not(.maybe) .krow', { hasText: 'Oat milk' }).count() === 1 && await wall.locator('#groc-items .klist.maybe .krow').count() >= 1 && /Might be here too/.test(await txt('#groc-items')), 'store filter: tagged items, then untagged greyed');
+  await wall.click('#gfilters [data-store=""]'); await wall.waitForTimeout(200);
+  // check off → Checked section → uncheck
+  await oat.locator('[data-check]').first().click(); await wall.waitForTimeout(900);
+  assert(/Checked · 1/.test(await txt('#groc-items')) && await wall.locator('#groc-items .krow:not(.done)', { hasText: 'Oat milk' }).count() === 0, 'checked item moves to Checked');
+  await wall.click('[data-toggle-checked]'); await wall.waitForTimeout(200); await wall.locator('.kdone .krow', { hasText: 'Oat milk' }).locator('[data-check]').first().click(); await wall.waitForTimeout(900);
+  assert(await wall.locator('#groc-items .krow:not(.done)', { hasText: 'Oat milk' }).count() === 1, 'unchecked comes back');
+  // re-typing a checked item puts it back; memory view adds with a tap
+  await oat.locator('[data-check]').first().click(); await wall.waitForTimeout(600);
+  await wall.click('#groc-add'); await wall.waitForTimeout(300); await wall.fill('#kb-input', 'oat milk'); await wall.click('#kb-rows [data-k="done"]:visible'); await wall.waitForTimeout(900); await wall.click('#kb-rows [data-k="cancel"]:visible');
+  assert(await wall.locator('#groc-items .krow:not(.done)', { hasText: 'Oat milk' }).count() === 1, 'typing a checked item puts it back on the list');
+  await wall.click('#groc-mem'); await wall.waitForTimeout(300); assert(await wall.locator('.gchip').count() > 5 && /Back to the list/.test(await txt('#groc-mem')), 'memory view lists everything');
+  const memChip = wall.locator('.gchip:not(.needed):not(.cart)').first(); const memName = (await memChip.locator('.name').textContent()).trim(); await memChip.click(); await wall.waitForTimeout(900);
+  await wall.click('#groc-mem'); await wall.waitForTimeout(300); assert(await wall.locator('#groc-items .krow:not(.done)', { hasText: memName }).count() === 1, 'tap in memory → on the list');
+  // clear checked
+  await wall.locator('#groc-items .krow:not(.done) [data-check]').first().click(); await wall.waitForTimeout(700); if (!await wall.locator('.kdone.open').count()) await wall.click('[data-toggle-checked]'); await wall.waitForTimeout(200);
+  await wall.click('[data-clear-checked]'); await wall.waitForTimeout(900); assert(!/Checked ·/.test(await txt('#groc-items')), 'clear checked empties the section');
   // --- todo
   await wall.click('[data-screen="todo"]'); await wall.click('#todo-add'); await wall.waitForTimeout(300); await type(wall, 'Call the plumber #house'); await wall.click('[data-due]:nth-child(2)'); await wall.click('#te-save'); await wall.waitForTimeout(900);
   assert(/Call the plumber/.test(await txt('#todo-list')) && /#house/.test(await txt('#todo-list')), 'todo added with hashtag');
@@ -138,14 +165,14 @@ const assert = (c, m) => { if (!c) { console.log('  FAIL:', m); process.exitCode
   // --- phone
   const ph = await (await b.newContext({ ...devices['Pixel 7'] })).newPage(); ph.on('pageerror', e => errors.push('PHONE ' + e.message));
   await ph.goto(URL); await ph.waitForTimeout(2000); await ph.click('[data-pick="Dad"]'); await ph.waitForTimeout(300);
-  await ph.click('[data-screen="groceries"]'); await ph.click('[data-gtab="store"]'); await ph.waitForTimeout(300);
-  assert(await ph.locator('.sitem').count() > 3, 'phone in-store checklist');
-  const nStore = await ph.locator('.sitem').count(); await ph.locator('.sitem').first().click(); await ph.waitForTimeout(1500); assert(await ph.locator('.sitem:not([data-restore])').count() === nStore - 1 && /Recently cleared · 1/.test(await ph.textContent('.clhd')), 'tapped item leaves the list, lands in Recently cleared');
-  await ph.click('[data-toggle-cleared]'); await ph.locator('[data-restore]').first().click(); await ph.waitForTimeout(1500); assert(await ph.locator('.sitem:not([data-restore])').count() === nStore, 'restored from Recently cleared');
+  await ph.click('[data-screen="groceries"]'); await ph.waitForTimeout(300);
+  const nStore = await ph.locator('#groc-items .krow:not(.done)').count(); assert(nStore > 3, 'phone shows the list');
+  await ph.locator('#groc-items .krow:not(.done) [data-check]').first().click(); await ph.waitForTimeout(1500); assert(await ph.locator('#groc-items .krow:not(.done)').count() === nStore - 1 && /Checked · /.test(await ph.textContent('.clhd')), 'phone: checked item drops into Checked');
+  await ph.click('[data-toggle-checked]'); await ph.locator('.kdone .krow [data-check]').first().click(); await ph.waitForTimeout(1500); assert(await ph.locator('#groc-items .krow:not(.done)').count() === nStore, 'phone: unchecked from Checked');
   await ph.click('[data-screen="parent"]'); await ph.waitForTimeout(400); assert(await ph.locator('#pinpad.open').count() === 1 && await ph.locator('#pin-remember').isVisible(), 'phone PIN with remember');
   await pin(ph); assert(await ph.locator('.ptab').count() >= 6, 'phone parent unlocked');
   await ph.reload(); await ph.waitForTimeout(2000); await ph.click('[data-screen="parent"]'); await ph.waitForTimeout(400); assert(await ph.locator('#pinpad.open').count() === 0, 'phone stays unlocked after reload');
   await ph.click('[data-screen="messages"]'); await ph.waitForTimeout(300); await ph.click('[data-newchat]'); await ph.waitForTimeout(300); await ph.click('[data-pick="Ava"]'); await ph.waitForTimeout(300); await ph.click('[data-mquick="👍 Yes"]'); await ph.waitForTimeout(1200);
   assert(await ph.locator('#thread .bub.me').count() === 1, 'phone sent a message');
-  await wall.click('[data-screen="messages"]'); await wall.waitForTimeout(300); assert(/Ava & Dad/.test(await txt('#chat-list')), 'wall sees the conversation');
+  await wall.click('[data-screen="messages"]'); await wall.waitForTimeout(300); await wall.waitForTimeout(3000); assert(/Ava & Dad/.test(await txt('#chat-list')), 'wall sees the conversation');
   console.log('ERRORS:', errors.length ? errors : 'none'); if (errors.length) process.exitCode = 1; await b.close(); })();
