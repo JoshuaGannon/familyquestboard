@@ -423,18 +423,22 @@ body.phone .alert-strip .al-row { font-size: 14px; padding: 8px 10px; }
 .krow .kbox { width: 60px; height: 60px; flex: none; display: grid; place-items: center; font-size: 20px; font-weight: 900; color: #032b1c; }
 .krow .kbox::before { content: ''; position: absolute; width: 30px; height: 30px; border-radius: 9px; border: 2.5px solid var(--muted); }
 .krow .kbox { position: relative; isolation: isolate; } .krow .kbox::before { z-index: -1; } .krow.done .kbox::before { background: var(--good); border-color: var(--good); } .krow.done .kbox { color: #032b1c; }
-.krow .kmain { flex: 1; min-width: 0; text-align: left; padding: 10px 6px 10px 0; display: flex; flex-direction: column; gap: 2px; }
-.krow .name { font-size: 20px; font-weight: 700; line-height: 1.2; } .krow .sub { font-size: 13px; color: var(--muted); font-weight: 600; }
+.krow .kmain { flex: 1; min-width: 0; text-align: left; padding: 10px 6px 10px 0; display: flex; align-items: center; gap: 10px; }
+.krow .ktext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.krow .name { font-size: 19px; font-weight: 700; line-height: 1.2; } .krow .sub { font-size: 13px; color: var(--muted); font-weight: 600; }
 .krow.done .name { text-decoration: line-through; color: var(--muted); } .krow.done .sub { opacity: .7; }
 .krow.maybe { opacity: .6; }
-.ktags { display: flex; align-items: center; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; max-width: 45%; }
-.ktag { font-size: 13px; font-weight: 800; background: rgba(96,165,250,.16); color: #bfdbfe; border-radius: 9px; padding: 5px 10px; }
-.ktag.add { background: var(--panel-2); color: var(--muted); font-size: 16px; padding: 6px 10px; min-height: 36px; } .ktag.add.on { background: var(--info); color: #06213f; }
+.ktags { display: flex; align-items: center; gap: 5px; flex: none; flex-wrap: wrap; justify-content: flex-end; max-width: 45%; }
+.ktag { font-size: 12px; font-weight: 800; background: rgba(96,165,250,.16); color: #bfdbfe; border-radius: 8px; padding: 4px 9px; line-height: 1.2; }
+.ktag.add { background: var(--panel-2); color: var(--muted); font-size: 16px; padding: 0; width: 40px; height: 40px; display: grid; place-items: center; flex: none; margin-left: 4px; } .ktag.add.on { background: var(--info); color: #06213f; }
 .ktagrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 14px 12px 60px; background: rgba(96,165,250,.08); border-bottom: 1px solid var(--line); }
 .ktagrow button { background: var(--card); border-radius: 12px; padding: 9px 14px; font-weight: 700; font-size: 15px; } .ktagrow button.on { background: var(--info); color: #06213f; }
 .ktagrow .newtag { border: 2px dashed var(--line); background: none; color: var(--muted); } .ktagrow .close { margin-left: auto; color: var(--muted); }
 .khead { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 4px 6px; }
 .kdone { margin-top: 18px; }
-body.phone .gadd { font-size: 17px; padding: 12px 14px; } body.phone .krow .name { font-size: 17px; } body.phone .krow { min-height: 54px; } body.phone .krow .kbox { width: 52px; height: 52px; }
-body.phone .ktags { max-width: 40%; } body.phone .ktag { font-size: 11px; padding: 4px 7px; } body.phone .ktagrow { padding-left: 14px; }
+body.phone .gadd { font-size: 16px; padding: 11px 14px; } body.phone .krow { min-height: 50px; } body.phone .krow .kbox { width: 48px; height: 48px; } body.phone .krow .kbox::before { width: 26px; height: 26px; }
+body.phone .krow .kmain { flex-direction: column; align-items: flex-start; gap: 3px; padding: 8px 4px 8px 0; } body.phone .krow .name { font-size: 16px; } body.phone .krow .sub { font-size: 12px; }
+body.phone .ktags { max-width: none; justify-content: flex-start; gap: 4px; } body.phone .ktag { font-size: 11px; padding: 2px 7px; background: rgba(96,165,250,.12); } body.phone .ktag.add { width: 36px; height: 36px; font-size: 14px; }
+body.phone .ktagrow { padding-left: 14px; } body.phone .ktagrow button { padding: 7px 11px; font-size: 14px; }
+body.phone #gfilters button { padding: 6px 11px; font-size: 13px; }
 body.phone #screen-groceries .groc-side { display: none; } body.phone #screen-groceries .groc { display: block; }
