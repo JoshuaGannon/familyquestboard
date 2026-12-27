@@ -53,6 +53,8 @@ function bind() {
     if (act_ === 'alert-preview-penalty') return Alerts.preview('penalty');
     if (act_ === 'snd-test-here') { Sound.local(penCfg().banner.sound || 'chime'); return; }
     if (act_ === 'snd-test-pi') { toast('Playing on the Pi…'); try { const j = await api('/api/audio', { action: 'play', sound: penCfg().banner.sound || 'chime' }); toast('Played on the Pi ✓ ' + (j.detail || '')); } catch (e2) { toast('Pi audio: ' + e2.message, true); } return; }
+    if (act_ === 'ai-refresh') { try { const r = await fetch('/api/ai'); S.ai = await r.json(); S.aiTest = null; } catch (_) {} renderParent(); return; }
+    if (act_ === 'ai-test') { S.aiBusy = true; S.aiTest = null; renderParent(); try { const r = await fetch('/api/ai/test', { method: 'POST', body: '{}' }); S.aiTest = await r.json(); if (r.status === 403) S.aiTest = { ok: false, detail: 'Parent PIN needed — unlock the Parents area again.' }; } catch (e2) { S.aiTest = { ok: false, detail: 'The board didn’t answer: ' + e2.message }; } S.aiBusy = false; renderParent(); return; }
     if (act_ === 'snd-probe') { toast('Checking…'); try { const r = await fetch('/api/audio'); S.audio = await r.json(); if (S.audio.volume !== null && S.audio.volume !== undefined) { const sl = $('#snd-vol'); if (sl) { sl.value = S.audio.volume; $('#snd-vol-n').textContent = S.audio.volume + '%'; } } } catch (e2) { S.audio = { supported: false, error: e2.message }; } renderParent(); return; }
     if (act_ === 'snd-vol-set') { const v = +$('#snd-vol').value; try { await api('/api/audio', { action: 'volume', level: v }); await X.merge('penaltyCfg', { banner: Object.assign({}, penCfg().banner, { volume: v }) }); toast(`Pi volume ${v}%`); } catch (e2) { toast('Pi audio: ' + e2.message, true); } return; }
     if (act_ === 'msg-toggle') return setConfig('messages_enabled', Msg.enabled() ? 'FALSE' : 'TRUE', Msg.enabled() ? 'Messages off' : 'Messages on');
@@ -120,15 +122,35 @@ function bind() {
   /* ---------- groceries ---------- */
   on($('#gfilters'), 'click', e => {
     if (e.target.closest('#groc-essonly')) { S.gEssOnly = !S.gEssOnly; renderGroceries(); return; }
-    if (e.target.closest('[data-memtab]')) { S.gtab = S.gtab === 'mem' ? 'list' : 'mem'; renderGroceries(); return; }
+    if (e.target.closest('[data-bysec]')) { S.gBySection = !S.gBySection; ls.set('fqb2_bysec', S.gBySection); renderGroceries(); return; }
     if (e.target.closest('[data-share]')) return shareList();
     const b = e.target.closest('[data-store]'); if (b) { S.gStore = b.dataset.store || null; renderGroceries(); }
   });
   on($('#groc-add'), 'click', () => quickAdd(true)); on($('#groc-add2'), 'click', () => quickAdd(true));
   on($('#groc-send'), 'click', shareList);
   on($('#groc-mem'), 'click', () => { S.gtab = S.gtab === 'mem' ? 'list' : 'mem'; renderGroceries(); });
+  on($('#groc-rec'), 'click', () => { S.gtab = S.gtab === 'recipes' ? 'list' : 'recipes'; renderGroceries(); });
+  on($('#gview'), 'click', e => { const b = e.target.closest('[data-gview]'); if (b) { S.gtab = b.dataset.gview; S.gTagOpen = null; renderGroceries(); const m = $('main'); if (m) m.scrollTop = 0; } });
+  /* recipes: send one in, review it, cook a saved one again */
+  on($('#groc-items'), 'click', e => {
+    const nw = e.target.closest('[data-rec-new]'); if (nw) { const k = nw.dataset.recNew; return k === 'photo' ? Rec.newPhoto() : k === 'link' ? Rec.newLink() : Rec.newText(); }
+    const dr = e.target.closest('[data-rec-drop]'); if (dr) return Rec.drop(dr.dataset.recDrop);
+    const op = e.target.closest('[data-rec-open]'); if (op) { const j = Rec.inbox().find(x => x.id === op.dataset.recOpen); if (j && j.recipe) RV.open(j.recipe, j.id); return; }
+    const dl = e.target.closest('[data-rec-del]'); if (dl) return Rec.forget(dl.dataset.recDel);
+    const sv = e.target.closest('[data-rec-saved]'); if (sv) { const r = Rec.saved().find(x => x.id === sv.dataset.recSaved); if (r) RV.open(r, null, r.id); }
+  });
+  on($('#rec-file'), 'change', e => Rec.picked(e.target.files && e.target.files[0]));
+  on($('#recipe-ed'), 'click', e => {
+    if (!RV.state) return;
+    if (e.target.closest('#rv-add')) return RV.add();
+    if (e.target.closest('#rv-title')) return RV.rename();
+    if (e.target.closest('[data-rv-save]')) { RV.state.save = !RV.state.save; RV.draw(); return; }
+    const st = e.target.closest('[data-rv-star]'); if (st) return RV.star(+st.dataset.rvStar);
+    const sc = e.target.closest('[data-rv-sec]'); if (sc) return RV.section(+sc.dataset.rvSec);
+    const tg = e.target.closest('[data-rv-toggle]'); if (tg) return RV.toggle(+tg.dataset.rvToggle);
+  });
   const setStatus = (g, st) => { g.status = st; g.updated_at = new Date().toISOString(); renderGroceries(); Outbox.send('setGroceryStatus', { id: g.id, status: st }); };
-  const gPressed = longPress($('#groc-items'), '.gchip, .krow', (b) => { const g = (S.state.groceries || []).find(x => x.id === b.dataset.id); if (g) GE.open(g); });
+  const gPressed = longPress($('#groc-items'), '.gchip, .krow:not(.rsaved)', (b) => { const g = (S.state.groceries || []).find(x => x.id === b.dataset.id); if (g) GE.open(g); });
   on($('#groc-items'), 'click', async e => {
     if (gPressed()) return;
     const G = (id) => (S.state.groceries || []).find(x => x.id === id);
@@ -165,6 +187,8 @@ function bind() {
     const st = e.target.closest('[data-store]'); if (st) { const x = st.dataset.store; if (!x) s.stores = []; else { const i = s.stores.findIndex(y => y.toLowerCase() === x.toLowerCase()); if (i >= 0) s.stores.splice(i, 1); else s.stores.push(x); } GE.draw(); return; }
     if (e.target.closest('[data-newstore]')) { const v = await KB.open({ title: 'New store', placeholder: 'e.g. Costco' }); if (v && GE.state && !GE.state.stores.some(y => y.toLowerCase() === v.toLowerCase())) GE.state.stores.push(v.trim()); GE.draw(); return; }
     const p = e.target.closest('[data-prio]'); if (p) { s.nice = p.dataset.prio === 'nice'; GE.draw(); return; }
+    if (e.target.closest('[data-gesec]')) { const v = await Modal.pick({ icon: '🏬', title: `Where is ${s.name || 'it'} in the store?`, wide: true, options: SECTIONS.map(x => ({ value: x, label: esc(x), on: x === s.section })) }); if (v && GE.state) { GE.state.section = v; GE.draw(); } return; }
+    if (e.target.closest('[data-gestaple]')) { s.staple = !s.staple; GE.draw(); return; }
     const r = e.target.closest('[data-grepeat]'); if (r) { s.repeat = r.dataset.grepeat; GE.draw(); return; }
   });
 
@@ -256,6 +280,7 @@ function bind() {
     const bp = e.target.closest('[data-bp]'); if (bp) { const sign = S.bonus.points < 0 ? -1 : 1; if (bp.dataset.bp === 'custom') { const n = await num('How many points?', Math.abs(S.bonus.points), 1, 10000); if (n !== null) S.bonus.points = sign * Math.round(n); } else S.bonus.points = sign * (+bp.dataset.bp); renderParent(); return; }
     const ov = e.target.closest('[data-ovr]'); if (ov) { const mode = ov.dataset.ovr; if (!mode) { await Display.setOverride(null); toast('Following the schedule'); } else { const v = await Modal.pick({ icon: '⏱', title: `${modeLabel(mode)} for how long?`, options: [{ value: '30', label: '30 minutes' }, { value: '60', label: '1 hour' }, { value: '180', label: '3 hours' }, { value: '0', label: 'Until the next scheduled change' }] }); if (!v && v !== '0') return; await Display.setOverride(mode, +v); toast('Override set'); } renderParent(); return; }
     const pr = e.target.closest('[data-period]'); if (pr) { const p = displayPeriods().find(x => x.id === pr.dataset.period); if (p) DE.open(p); return; }
+    const aip = e.target.closest('[data-aiprov]'); if (aip) { try { const j = await api('/api/ai', { provider: aip.dataset.aiprov }); S.ai = j; S.aiTest = null; await Sync.refresh(); toast(aip.dataset.aiprov === 'off' ? 'Basic reader only' : `${Rec.aiName()} will read recipes — tap Test to check it`); } catch (e2) { toast(e2.message, true); } renderParent(); return; }
     const pbtn = e.target.closest('[data-pb],[data-pban],[data-pbsnd],[data-pbon],[data-pbvia],[data-sink]'); if (pbtn) {
       const b = Object.assign({}, penCfg().banner), saveB = async (patch, msg) => { await X.merge('penaltyCfg', { banner: Object.assign(b, patch) }); Alerts.reset(); render(); if (msg) toast(msg); };
       if (pbtn.dataset.pb === 'interval') { const v = await num('Show the notice every how many minutes?', b.interval, 1, 240); if (v !== null) await saveB({ interval: Math.round(v) }); }

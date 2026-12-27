@@ -58,6 +58,24 @@ Once a day (just after midnight, and whenever the server starts) the Pi looks at
 
 One list. Tap **＋ Add an item**, type, and anything you’ve bought before pops up as a chip under the keyboard (sorted by how often you buy it); the keyboard keeps asking so you can rattle off a whole list. Tap an item when it’s in the cart → it drops into **Checked** at the bottom (tap again to put it back, **Clear checked** when you’re home). The **🏷** on an item tags it with a store; tags are remembered per item, and the store chips at the top filter the list (untagged items show greyed underneath as “might be here too”). **📚 Memory** is everything ever added — tap to put something back on the list, hold to edit or forget it. Weekly staples still come back by themselves (hold an item → *Comes back automatically*).
 
+### Recipes → shopping list
+
+**Shop → 🍳 Recipes.** Send a recipe as a photo, a screenshot, a link or pasted text (on a phone you can also *share* a link or screenshot from any app to Quest Board). The Pi reads it and puts it in the *To review* inbox, which every device sees. Tapping it opens a review sheet: **Need to get**, **Probably have**, **Already on the list**. Tap an item to move it between need and have, ☆ to mark something you usually keep at home (remembered), tap the section to correct it. Nothing reaches the list until you tap **Add**. Tick *Save this recipe* and it stays under Saved recipes, so cooking it again needs no reading at all.
+
+Every item now has a **section of the store** (Produce, Dairy & eggs, Baking, Mexican foods, …): guessed from the name for things you type, set by the reader for recipe items, and editable when you hold an item. **▤ Sections** on the list groups it that way; combine it with a store chip for an aisle-by-aisle list. Items that came from a recipe show what it wanted (“2 cups · Pancakes”) until they are cleared.
+
+Two readers:
+
+- **Basic** (always on, no AI): reads the structured recipe data most recipe sites publish, or an ingredient list in pasted text, and classifies with keyword tables.
+- **AI** (needed for photos and screenshots; better at everything else): a command-line AI tool installed and signed in **on the Pi, as the user the board runs as**. Antigravity (`agy`), Claude Code (`claude`) and Codex (`codex`) are supported. Install it, run it once by hand to sign in, then **Parents → Settings → Recipe reader**: pick it and tap **Test the reader**.
+
+      curl -fsSL https://antigravity.google/cli/install.sh | bash     # Antigravity
+      ~/.local/bin/agy                                                # sign in once, then /quit
+
+  The reader is run once per recipe, in an empty scratch folder under `v2/data/ai/`, with a time limit. The board fetches links itself (and refuses addresses on the home network); the AI only ever gets the page text or the one picture, is told to answer with a list and nothing else, and its answer is checked field by field before anyone sees it. If it fails, links and text fall back to the basic reader and the review sheet says so.
+
+  How a tool is called can be overridden in `v2/data/ai.json` (only editable on the Pi), e.g. `{"agy": {"args": ["agy", "-p", "{prompt}", "--output-format", "json", "--sandbox"]}, "model": "…"}`. Placeholders: `{prompt}`, `{image}`, `{timeout}`, `{model_args}`, `{image_args}`.
+
 ## Day to day
 
 - Publish from Windows exactly as before (`publish-to-github.bat`). The Pi restarts both servers after a pull.
@@ -79,12 +97,13 @@ v2/
   fqb/pi.py          screen power, kiosk restart, override, heartbeat
   fqb/penalties.py   missed quests: warnings, penalty ladder, board alerts, nag + digest (once-a-minute tick)
   fqb/sound.py       generated wave files + pi/audio.sh (speaker, volume, output)
+  fqb/recipes.py     recipes -> shopping list: page fetch, basic reader, AI CLI wrapper, inbox, store sections
   web/               the app: core.js (state, keyboard, dialogs), logic.js (points, streaks,
-                     groceries, calendar), screens.js, parent.js, messages.js, photos.js, alerts.js (the notice + sounds), main.js, app.css
+                     groceries, calendar), screens.js, parent.js, messages.js, photos.js, alerts.js (the notice + sounds), recipes.js (Recipes tab + review sheet), main.js, app.css
   pi/                setup-v2.sh, switch-wall.sh
   tests/             test_server.py (Python), test-core.js (browser), run.sh
 ```
 
 ## API (for the curious)
 
-`GET /api/state?since=N` — everything, or `{unchanged:true}`. `POST /api/do {action,…}` — the actions (`addGrocery`, `submitQuest`, `reviewQueue`, `undoQueue`, `setDinner`, `saveEvent`, `saveQuest`, `saveMember`, `setConfig`, …). `POST /api/x` — the loosely structured bits (notes, countdowns, coupons…) with `set / merge / push / remove / award`. `POST /api/unlock {pin, remember}` sets the parent cookie; `POST /api/lock` clears it. `/api/photos`, `/api/notify`, `/api/msg`, `/api/import`, `/api/export`, `/api/penalties/run` (check misses now), `/api/audio` (probe / play / volume / sink).
+`GET /api/state?since=N` — everything, or `{unchanged:true}`. `POST /api/do {action,…}` — the actions (`addGrocery`, `submitQuest`, `reviewQueue`, `undoQueue`, `setDinner`, `saveEvent`, `saveQuest`, `saveMember`, `setConfig`, …). `POST /api/x` — the loosely structured bits (notes, countdowns, coupons…) with `set / merge / push / remove / award`. `POST /api/unlock {pin, remember}` sets the parent cookie; `POST /api/lock` clears it. `/api/photos`, `/api/notify`, `/api/msg`, `/api/import`, `/api/export`, `/api/penalties/run` (check misses now), `/api/audio` (probe / play / volume / sink), `/api/recipe/import` · `/api/recipe/add` · `/api/recipe/save`, `/api/ai` (which reader) · `/api/ai/test`, `/share` (Android share target).

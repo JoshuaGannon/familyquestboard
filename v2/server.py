@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from fqb import access, alerts, db, ics, importer, penalties, pi, sound  # noqa: E402
+from fqb import access, alerts, db, ics, importer, penalties, pi, recipes, sound  # noqa: E402
 
 WEB = os.path.join(HERE, "web")
 DATA = os.path.join(HERE, "data")
@@ -307,6 +307,13 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/import/status":
             self._json(importer.status())
             return
+        if path == "/api/ai":
+            self._json(recipes.ai_status())
+            return
+        if path == "/share":      # a link or text shared from another app (GET form of the share target)
+            q = parse_qs(urlparse(self.path).query)
+            self._share({k: (v or [""])[0] for k, v in q.items()}, [])
+            return
         if path == "/api/export":
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -354,6 +361,22 @@ class Handler(SimpleHTTPRequestHandler):
             self._json({"ok": True, "enabled": access.enabled()})
             return
         if not self._gate():
+            return
+        if path == "/share":      # Android share sheet -> "Quest Board": a screenshot, a photo, a link or some text
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > recipes.MAX_IMAGE + 200_000:
+                self._share_done("That picture is too big to read.")
+                return
+            raw = self.rfile.read(n) if n else b""
+            ctype = self.headers.get("Content-Type") or ""
+            if "multipart/form-data" in ctype:
+                fields, files = recipes.parse_multipart(ctype, raw)
+            else:
+                fields, files = {k: (v or [""])[0] for k, v in parse_qs(raw.decode("utf-8", "replace")).items()}, []
+            self._share(fields, files)
+            return
+        if int(self.headers.get("Content-Length") or 0) > 30_000_000:
+            self._json({"ok": False, "error": "Too big"}, 413)
             return
         body = self._body()
         if path == "/api/unlock":
@@ -448,6 +471,45 @@ class Handler(SimpleHTTPRequestHandler):
             rows = penalties.run_day()
             self._json({"ok": True, "proposed": len(rows), "alerts": penalties.refresh_alerts(), "version": db.version()})
             return
+        if path == "/api/ai":
+            if not self._is_parent(body):
+                self._json({"ok": False, "error": "Parent PIN needed"}, 403)
+                return
+            try:
+                self._json(dict(recipes.ai_set(str(body.get("provider", "off")), body.get("model")), ok=True))
+            except ValueError as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+            return
+        if path == "/api/ai/test":
+            if not self._is_parent(body):
+                self._json({"ok": False, "error": "Parent PIN needed"}, 403)
+                return
+            self._json(recipes.ai_test())
+            return
+        if path == "/api/recipe/import":
+            try:
+                by = str(body.get("by") or "")
+                if body.get("image"):
+                    import base64
+                    b64 = str(body["image"]).split(",", 1)[-1]
+                    jid = recipes.start("image", base64.b64decode(b64 + "=" * (-len(b64) % 4)), by)
+                elif body.get("url"):
+                    jid = recipes.start("url", body["url"], by)
+                else:
+                    jid = recipes.start("text", body.get("text", ""), by)
+                self._json({"ok": True, "id": jid, "version": db.version()})
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "error": str(e) if isinstance(e, ValueError) else "Couldn’t read that"}, 400)
+            return
+        if path == "/api/recipe/add":
+            out = recipes.add_to_list(body)
+            out["version"] = db.version()
+            self._json(out)
+            return
+        if path == "/api/recipe/save":
+            recipes.save_recipe(body.get("recipe") or {})
+            self._json({"ok": True, "version": db.version()})
+            return
         if path == "/api/import":
             local = self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1") and not self.headers.get("X-Forwarded-For")
             if not local and not self._is_parent(body):
@@ -458,9 +520,27 @@ class Handler(SimpleHTTPRequestHandler):
             return
         self.send_error(404)
 
+    def _share(self, fields, files):
+        try:
+            recipes.from_share(fields, files)
+            self._share_done("")
+        except ValueError as e:
+            self._share_done(str(e))
+
+    def _share_done(self, error):
+        """Back to the board's Recipes tab (the inbox there shows the progress, or what went wrong)."""
+        if error:
+            recipes.inbox_error("Shared", error)
+        self.send_response(303)
+        self.send_header("Location", "./#go/groceries/recipes")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _after(self, action, body, out):
         """Alerts that follow an action (never allowed to fail the action)."""
         try:
+            if action == "addGrocery" and not out.get("existed"):
+                recipes.fill_sections()
             if action in ("submitQuest", "withdrawQuest", "reviewQueue", "undoQueue", "saveQuest", "deleteQuest"):
                 penalties.refresh_alerts()
             if action == "submitQuest" and not out.get("dup"):
@@ -516,6 +596,7 @@ def main():
     if args.demo or not db.rows("members"):
         if db.seed_demo():
             print("  (empty database — seeded the starter family; Settings → Import brings your real data over)")
+    recipes.init(data_dir)
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
     penalties.start()
     ip = pi.lan_ip()

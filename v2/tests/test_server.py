@@ -6,7 +6,7 @@ except Exception:
     pass
 from datetime import date, timedelta
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from fqb import db, ics, importer, penalties, sound
+from fqb import db, ics, importer, penalties, recipes, sound
 
 fails = 0
 def ok(c, m):
@@ -95,4 +95,72 @@ db.kv_set("streak", {"pauses": [{"from": "2026-11-09", "to": "2026-11-10"}]}); d
 penalties.run_day(T); ok(not [k for k in db.rows("queue") if k["type"] == "penalty" and k["ref_id"] == "q3"], "paused days don't count as misses")
 db.kv_set("streak", {}); penalties._test_today = None
 sound.init(tmp2); ok(os.path.getsize(sound.path("chime")) > 20000 and os.path.getsize(sound.path("alert")) > 10000, "sound files render")
+
+# --- recipes (fresh db)
+import time as _time
+tmp3 = tempfile.mkdtemp(); db.open_db(os.path.join(tmp3, "r.db")); db.seed_demo(); recipes.init(tmp3)
+page = """<html><head><title>Best Tacos - Site</title><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage"},{"@type":["Recipe"],"name":"Best Tacos","recipeYield":["4 servings"],"recipeIngredient":["1 lb ground beef","8 flour tortillas","1 cup shredded cheddar cheese","2 cloves garlic, minced","1 tsp ground cumin","Salt &amp; pepper to taste"]}]}</script></head><body>x</body></html>"""
+rec = recipes.jsonld_recipe(page)
+ok(rec and rec["title"] == "Best Tacos" and rec["servings"] == "4 servings" and len(rec["lines"]) == 6, "recipe site structured data is read")
+br = recipes.basic_read(rec["lines"], rec["title"]); bn = {i["name"]: i for i in br["ingredients"]}
+ok(bn.get("Ground beef", {}).get("section") == "Meat & seafood" and bn.get("Flour tortillas", {}).get("section") == "Mexican foods" and bn.get("Garlic", {}).get("amount") == "2 cloves", "basic reader: names, amounts, sections")
+ok(bn.get("Cumin", {}).get("staple") is True and bn.get("Ground beef", {}).get("staple") is False and bn["Cheddar cheese"]["section"] == "Dairy & eggs", "basic reader: staples guessed")
+ok(recipes.guess_lines("Chili\n\nIngredients:\n1 lb beef\n2 cans beans\n\nInstructions\nCook it.") == ["1 lb beef", "2 cans beans"], "ingredient block found in pasted text")
+ok(recipes.find_recipe_json('{"type":"result","result":"Sure!\\n```json\\n{\\"title\\":\\"T\\",\\"ingredients\\":[{\\"name\\":\\"Eggs\\"}]}\\n```"}')["title"] == "T", "AI answer dug out of a JSON envelope + markdown fence")
+ok(recipes.find_recipe_json('{"conversation_id":"ef53","status":"SUCCESS","response":"{\\"title\\":\\"A\\",\\"ingredients\\":[{\\"name\\":\\"Eggs\\"}]}\\n","duration_seconds":5.2,"num_turns":1,"usage":{"input_tokens":12244}}')["title"] == "A", "Antigravity's answer envelope is understood")
+ok(recipes.find_recipe_json('thinking...\n{"event":"x"}\n{"title":"S","ingredients":[]}\ndone')["title"] == "S" and recipes.find_recipe_json("no json here") is None, "AI answer dug out of plain text / absent")
+fin = recipes.finalize({"title": "P", "ingredients": [{"name": "whole milk", "amount": "1 cup", "match": "Milk"}, {"name": "egg", "amount": "2"}, {"name": "Eggs", "amount": "1"}, {"name": "Water"}, {"name": "Smoked paprika", "section": "Spices & seasonings", "staple": True}]})
+fnm = {i["name"]: i for i in fin["items"]}
+ok(set(fnm) == {"Milk", "Eggs", "Smoked paprika"} and fnm["Eggs"]["amount"] == "2 + 1" and fnm["Smoked paprika"]["staple"], "matched to Memory, duplicates merged, water dropped")
+for bad in ("http://127.0.0.1:8090/api/state", "http://localhost/", "ftp://example.com/x", "http://192.168.1.1/"):
+    try: recipes.fetch_page(bad); ok(False, "private address refused: " + bad)
+    except recipes.Fail: ok(True, "private address refused: " + bad)
+jpg = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 20 + b"\r\n--x\r\n\xff\xd9"
+mp = b"--BOUND\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nSoup\r\n--BOUND\r\nContent-Disposition: form-data; name=\"image\"; filename=\"s.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n" + jpg + b"\r\n--BOUND--\r\n"
+flds, fls = recipes.parse_multipart("multipart/form-data; boundary=BOUND", mp)
+ok(flds == {"title": "Soup"} and len(fls) == 1 and fls[0][2] == jpg, "share-sheet upload parsed byte for byte")
+def wait_job(jid, secs=20):
+    for _ in range(secs * 10):
+        with db._lock: j = next((x for x in db.kv_get("recipeInbox", []) if x["id"] == jid), None)
+        if j and j["status"] != "working": return j
+        _time.sleep(0.1)
+    return j
+j = wait_job(recipes.start("text", "Pancakes\nIngredients\n2 cups flour\n2 eggs\n1 cup milk\n1 tsp salt\nDirections\nMix.", "Dad"))
+ok(j["status"] == "ready" and j["recipe"]["reader"] == "basic" and {"Flour", "Eggs", "Milk", "Salt"} <= {i["name"] for i in j["recipe"]["items"]}, "pasted text -> ready in the inbox (basic reader)")
+jimg = wait_job(recipes.start("image", jpg, "Dad"))
+ok(jimg["status"] == "error" and "AI reader" in jimg["error"], "a photo without the AI reader explains itself")
+try: recipes.start("image", b"not a picture"); ok(False, "junk upload refused")
+except ValueError: ok(True, "junk upload refused")
+# the AI path, with a stand-in CLI
+json.dump({"custom": [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_ai.py"), "{prompt}", "{image}"]}, open(os.path.join(tmp3, "ai.json"), "w"))
+try: recipes.ai_set("nope"); ok(False, "unknown reader refused")
+except ValueError: ok(True, "unknown reader refused")
+ok(recipes.ai_set("custom")["provider"] == "custom" and db.kv_get("_ai")["provider"] == "custom", "reader chosen")
+try: db.kv_op({"op": "set", "key": "_ai", "value": {"provider": "off"}}); ok(False, "reader setting is not writable from a browser")
+except ValueError: ok(True, "reader setting is not writable from a browser")
+t = recipes.ai_test(); ok(t["ok"] and t["count"] >= 3 and "fake_ai.py" in t["command"], "Test button runs the reader")
+ok(t.get("photo", {}).get("ok") and t["photo"]["title"] == "Grandma's chili", "Test button also checks that a picture can be read")
+j = wait_job(recipes.start("text", "pancake recipe blah", "Dad")); its = {i["name"]: i for i in j["recipe"]["items"]}
+ok(j["status"] == "ready" and j["recipe"]["reader"] == "custom" and j["recipe"]["title"] == "Pancakes" and set(its) == {"All-purpose flour", "Milk", "Eggs", "Scallions"}, "AI reader: matched to Memory (Whole milk -> Milk, egg -> Eggs), water dropped")
+ok(its["Scallions"]["section"] == "Produce" and its["All-purpose flour"]["staple"] is True, "AI reader: bad section repaired, staple kept")
+jimg = wait_job(recipes.start("image", jpg, "Mom"))
+ok(jimg["status"] == "ready" and jimg["recipe"]["title"] == "Grandma's chili" and len(jimg["recipe"]["items"]) == 4 and not os.listdir(os.path.join(tmp3, "ai")), "photo -> AI reader -> ready; scratch folder cleaned up")
+# onto the list
+r = recipes.add_to_list({"title": "Pancakes", "by": "Dad", "job": j["id"], "save": True, "recipe": j["recipe"], "items": [
+    {"name": "Milk", "amount": "1 1/2 cups", "section": "Dairy & eggs", "add": True, "staple": None},
+    {"name": "Scallions", "amount": "1 bunch", "section": "Produce", "add": True, "staple": None},
+    {"name": "All-purpose flour", "amount": "2 cups", "section": "Baking", "add": False, "staple": True},
+    {"name": "Eggs", "amount": "2", "section": "Dairy & eggs", "add": False, "staple": None}]})
+gl = {g["item"]: g for g in db.rows("groceries")}; gm = db.kv_get("gMeta")
+ok(r["added"] == 2 and r["remembered"] == 1 and gl["Scallions"]["status"] == "needed" and gl["All-purpose flour"]["status"] == "", "Add: needed items on the list, a new staple only remembered")
+ok(gm[gl["Scallions"]["id"]] == {"section": "Produce", "need": "1 bunch · Pancakes"} and gm[gl["All-purpose flour"]["id"]]["staple"] is True and gm[gl["Milk"]["id"]]["need"] == "1 1/2 cups · Pancakes", "Add: section, staple flag and the recipe note are kept per item")
+ok(not any(x["id"] == j["id"] for x in db.kv_get("recipeInbox")) and db.kv_get("recipes")[-1]["title"] == "Pancakes", "Add: inbox entry cleared, recipe saved")
+db.do("setGroceryStatus", {"id": gl["Scallions"]["id"], "status": "cart"}, False); db.do("clearPurchased", {}, False)
+gm = db.kv_get("gMeta"); ok("need" not in gm[gl["Scallions"]["id"]] and gm[gl["Scallions"]["id"]]["section"] == "Produce" and "need" in gm[gl["Milk"]["id"]], "clearing an item drops its recipe note, keeps its section")
+j2 = wait_job(recipes.start("text", "pancakes again", "Dad")); ok({i["name"]: i for i in j2["recipe"]["items"]}["All-purpose flour"]["staple"] is True, "a starred staple stays a staple next time")
+jid = recipes.from_share({"title": "Yum", "text": "Look at this https://recipes.invalid/chili?x=1 !"}, []); js = wait_job(jid)
+ok(js["kind"] == "url" and js["label"] == "recipes.invalid" and js["status"] == "error", "shared text with a link becomes a link job (and a dead link says so)")
+try: recipes.from_share({"text": "hi"}, []); ok(False, "empty share refused")
+except ValueError: ok(True, "empty share refused")
+recipes.ai_set("off")
 print("FAILED" if fails else "ALL OK"); sys.exit(1 if fails else 0)

@@ -238,6 +238,9 @@ const gStatus = (g) => { const s = String(g.status || '').toLowerCase(); return 
 const gLetter = (g) => { const c = (g.item || '').trim().charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : '#'; };
 const byName = (a, b) => a.item.localeCompare(b.item, undefined, { sensitivity: 'base' });
 const storesOf = (g) => String(g.store || '').split(',').map(x => x.trim()).filter(Boolean);
+const SECTIONS = ['Produce', 'Meat & seafood', 'Dairy & eggs', 'Bakery', 'Deli', 'Frozen', 'Baking', 'Spices & seasonings', 'Canned & jarred', 'Pasta, rice & grains', 'Condiments & sauces', 'Oils & vinegars', 'Mexican foods', 'Asian foods', 'International', 'Breakfast & cereal', 'Snacks', 'Beverages', 'Household', 'Personal care', 'Pet', 'Other'];
+const gMeta = (id) => (X.get('gMeta', {}) || {})[id] || {};   // {section, staple, need} — where it is in the store, "we usually have it", what a recipe wants it for
+const sectionOf = (g) => gMeta(g.id).section || 'Other';
 const isNice = (g) => String(g.priority || '').toLowerCase() === 'nice';
 const gRepeat = (g) => String(g.repeat || '').trim();
 function groupByStore(items) {

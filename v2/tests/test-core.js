@@ -60,7 +60,7 @@ const assert = (c, m) => { if (!c) { console.log('  FAIL:', m); process.exitCode
   assert(/1 of 2 this week/.test(await piano.textContent()) && !(await piano.getAttribute('class')).includes('done'), 'twice-a-week still available after one approval (1 of 2)');
   await wall.click('[data-screen="parent"]'); await wall.waitForTimeout(300); await wall.click('[data-ptab="quests"]'); await wall.waitForTimeout(200);
   // --- missed quests: penalties, approvals, board alert, editors, sound settings
-  const ago = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+  const ago = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };  // local date, like the server
   await wall.evaluate(async (since) => {
     const post = (u, b) => fetch(u, { method: 'POST', body: JSON.stringify(b) }).then(r => r.json());
     const qs = Object.fromEntries(FQB.state.quests.map(q => [q.id, since]));
@@ -118,6 +118,13 @@ const assert = (c, m) => { if (!c) { console.log('  FAIL:', m); process.exitCode
   assert(/Zoe/.test(await txt('#pbody')), 'member added');
   // settings: calendar feed add (bad url rejected), pin change flow skipped
   await wall.click('[data-ptab="settings"]'); assert(/Import from v1/.test(await txt('#pbody')), 'settings has import');
+  // --- recipe reader: pick the (stand-in) AI and test it
+  await wall.waitForTimeout(600);
+  assert(/Recipe reader/.test(await txt('#pbody')) && await wall.locator('[data-aiprov="custom"]').count() === 1 && await wall.locator('[data-aiprov="agy"]').count() === 1, 'settings offers the recipe readers');
+  await wall.click('[data-aiprov="custom"]'); await wall.waitForTimeout(900);
+  assert((await wall.locator('[data-aiprov="custom"]').getAttribute('class')).includes('on'), 'reader chosen');
+  await wall.click('[data-act="ai-test"]'); await wall.waitForFunction(() => /answered in/.test(document.querySelector('#ai-info').textContent), null, { timeout: 20000 });
+  assert(/found \d+ ingredients/.test(await txt('#ai-info')) && /Picture test: read/.test(await txt('#ai-info')), 'Test the reader reports what it found, text and picture');
   // --- groceries (Keep-style list: type → suggestions from memory → check off → tags)
   await wall.click('[data-screen="groceries"]'); await wall.waitForTimeout(300);
   const nOpen = await wall.locator('#groc-items .krow:not(.done)').count(); assert(nOpen > 3, 'list shows items to get');
@@ -151,6 +158,48 @@ const assert = (c, m) => { if (!c) { console.log('  FAIL:', m); process.exitCode
   // clear checked
   await wall.locator('#groc-items .krow:not(.done) [data-check]').first().click(); await wall.waitForTimeout(700); if (!await wall.locator('.kdone.open').count()) await wall.click('[data-toggle-checked]'); await wall.waitForTimeout(200);
   await wall.click('[data-clear-checked]'); await wall.waitForTimeout(900); assert(!/Checked ·/.test(await txt('#groc-items')), 'clear checked empties the section');
+  // --- recipes: text → inbox → review → list; photo; saved; share
+  await wall.click('[data-gview="recipes"]'); await wall.waitForTimeout(300);
+  assert(await wall.locator('.rec-add [data-rec-new]').count() === 3 && /Saved recipes/.test(await txt('#groc-items')), 'Recipes tab under Shop');
+  await wall.click('[data-rec-new="text"]'); await wall.waitForTimeout(300); await wall.fill('#kb-area', 'Pancakes\n2 cups flour\n2 eggs\n1 1/2 cups milk\n1 bunch scallions'); await wall.click('#kb-rows [data-k="done"]:visible');
+  await wall.waitForSelector('.rjob.ready', { timeout: 20000 });
+  assert(/Pancakes/.test(await wall.textContent('.rjob.ready')) && /4 ingredients/.test(await wall.textContent('.rjob.ready')), 'recipe read and waiting in the inbox');
+  assert(/1/.test(await wall.textContent('[data-gview="recipes"] .n')), 'Recipes tab shows one to review');
+  await wall.click('.rjob.ready [data-rec-open]'); await wall.waitForTimeout(300);
+  assert(await wall.locator('#recipe-ed.open').count() === 1 && /Pancakes/.test(await txt('#rv-title')), 'review sheet opens');
+  const rvRow = (name) => wall.locator('#rv-body .rvrow', { hasText: name });
+  assert((await rvRow('Scallions').getAttribute('class')).includes('add') && !(await rvRow('All-purpose flour').getAttribute('class')).includes('add'), 'needs are ticked, staples start under probably-have');
+  assert(/Need to get · \d/.test(await txt('#rv-body')) && /Probably have · 1/.test(await txt('#rv-body')) && /new/.test(await rvRow('Scallions').textContent()), 'grouped: need / probably have; new items marked');
+  await rvRow('All-purpose flour').locator('[data-rv-toggle]').click(); await wall.waitForTimeout(100);
+  assert((await rvRow('All-purpose flour').getAttribute('class')).includes('add') && /Need to get · 2/.test(await txt('#rv-body')), 'tap moves an item from have to need');
+  await rvRow('All-purpose flour').locator('[data-rv-star]').click(); await wall.waitForTimeout(100);
+  assert(!(await rvRow('All-purpose flour').getAttribute('class')).includes('add') && (await rvRow('All-purpose flour').locator('[data-rv-star]').getAttribute('class')).includes('on'), '☆ marks a staple and moves it back to have');
+  await rvRow('Scallions').locator('[data-rv-sec]').click(); await wall.waitForTimeout(200); await wall.click('#m-body [data-pick="Asian foods"]'); await wall.waitForTimeout(200);
+  assert(/Asian foods/.test(await rvRow('Scallions').textContent()), 'section can be corrected');
+  const nAdd = +(await txt('#rv-add')).match(/\d+/)[0];
+  await wall.click('#rv-add'); await wall.waitForTimeout(1500);
+  assert(await wall.locator('#recipe-ed.open').count() === 0 && await wall.locator('#groc-items .krow:not(.done)', { hasText: 'Scallions' }).count() === 1 && /1 bunch · Pancakes/.test(await wall.locator('#groc-items .krow', { hasText: 'Scallions' }).textContent()), `added ${nAdd}: on the list with what the recipe wants it for`);
+  assert(await wall.locator('#groc-items .krow:not(.done)', { hasText: 'All-purpose flour' }).count() === 0, 'a staple was not added');
+  await wall.click('#gfilters [data-bysec]'); await wall.waitForTimeout(200);
+  assert(await wall.locator('#groc-items .khead.sec').count() >= 2 && /Asian foods/.test(await txt('#groc-items')) && /Produce/.test(await txt('#groc-items')), 'list groups by store section');
+  await wall.click('#gfilters [data-bysec]');
+  await wall.click('[data-gview="recipes"]'); await wall.waitForTimeout(300);
+  assert(await wall.locator('.rjob').count() === 0 && await wall.locator('.krow.rsaved', { hasText: 'Pancakes' }).count() === 1, 'inbox cleared, recipe saved for next time');
+  await wall.click('.krow.rsaved [data-rec-saved]'); await wall.waitForTimeout(300);
+  assert(/saved recipe/.test(await txt('#rv-sub')) && /Already on the list · \d/.test(await txt('#rv-body')), 'cook a saved recipe again: knows what is already on the list');
+  await wall.click('[data-close="recipe-ed"]');
+  // a photo (1x1 PNG is enough for the stand-in reader)
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  await wall.setInputFiles('#rec-file', { name: 'recipe.png', mimeType: 'image/png', buffer: png });
+  await wall.waitForSelector('.rjob.ready', { timeout: 20000 });
+  assert(/Grandma's chili/.test(await wall.textContent('.rjob.ready')), 'photo → read by the AI reader → inbox');
+  await wall.click('.rjob.ready [data-rec-drop]'); await wall.waitForTimeout(600); assert(await wall.locator('.rjob').count() === 0, 'inbox entry dismissed');
+  // shared from another app (Android share sheet posts here)
+  const shr = await wall.request.post(URL + '/share', { multipart: { title: 'Dinner', image: { name: 's.png', mimeType: 'image/png', buffer: png } }, maxRedirects: 0 });
+  assert(shr.status() === 303 && /#go\/groceries\/recipes/.test(shr.headers()['location'] || ''), 'share target accepts a picture and sends you to Recipes');
+  await wall.goto(URL + '/share?text=' + encodeURIComponent('try this https://recipes.invalid/soup')); await wall.waitForTimeout(2500);
+  assert(await wall.evaluate(() => FQB.screen === 'groceries' && FQB.gtab === 'recipes'), 'a shared link opens the board on Recipes');
+  assert(await wall.locator('.rjob.ready').count() === 1 && await wall.locator('.rjob.err').count() === 1 && /recipes\.invalid/.test(await wall.textContent('.rjob.err')), 'shared picture is ready; the dead link explains itself');
   // --- todo
   await wall.click('[data-screen="todo"]'); await wall.click('#todo-add'); await wall.waitForTimeout(300); await type(wall, 'Call the plumber #house'); await wall.click('[data-due]:nth-child(2)'); await wall.click('#te-save'); await wall.waitForTimeout(900);
   assert(/Call the plumber/.test(await txt('#todo-list')) && /#house/.test(await txt('#todo-list')), 'todo added with hashtag');

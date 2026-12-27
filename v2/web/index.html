@@ -53,10 +53,11 @@
     <section class="screen" id="screen-groceries">
       <h1>🛒 Groceries<small id="groc-hint"></small></h1>
       <div class="offline-bar" id="offline-bar"></div>
+      <div class="gview" id="gview"></div>
       <div class="groc">
         <div class="groc-main"><div class="groc-list" id="groc-list"><button class="gadd" id="groc-add"><span class="plus">＋</span><span>Add an item…</span></button><div class="chips" id="gfilters"></div><div id="groc-items"></div></div><div class="letter-rail" id="letter-rail"></div></div>
-        <aside class="groc-side"><div class="card"><div class="count" id="groc-count">0<small>to get</small></div></div><button class="btn primary" id="groc-add2">＋ Add an item</button><button class="btn" id="groc-send">📤 Share list</button><button class="btn ghost" id="groc-mem">📚 Memory</button>
-          <div class="note">Type an item and it’s on the list; things you’ve bought before pop up as you type. Tap an item when it’s in the cart. The <b>🏷</b> on an item tags it with a store (remembered for next time); the store chips at the top filter the list. <b>Memory</b> is everything you’ve ever added.</div></aside>
+        <aside class="groc-side"><div class="card"><div class="count" id="groc-count">0<small>to get</small></div></div><button class="btn primary" id="groc-add2">＋ Add an item</button><button class="btn" id="groc-send">📤 Share list</button><button class="btn ghost" id="groc-rec">🍳 Recipes</button><button class="btn ghost" id="groc-mem">📚 Memory</button>
+          <div class="note">Type an item and it’s on the list; things you’ve bought before pop up as you type. Tap an item when it’s in the cart. The <b>🏷</b> on an item tags it with a store (remembered for next time); the store chips at the top filter the list. <b>Memory</b> is everything you’ve ever added. <b>Recipes</b> turns a photo, screenshot or link into the things to buy.</div></aside>
       </div>
     </section>
     <!-- QUESTS -->
@@ -104,9 +105,14 @@
   <label>Item</label><button class="field" id="ge-name"></button><div class="note hint" id="ge-dup"></div>
   <label>Note <span class="soft">(brand, size, "the big bag"…)</span></label><button class="field" id="ge-note"></button>
   <label>Store tags</label><div class="seg" id="ge-store"></div>
+  <label>Section of the store</label><div class="seg" id="ge-section"></div>
   <label>Priority</label><div class="seg" id="ge-prio"></div>
   <label>Comes back automatically</label><div class="seg" id="ge-repeat"></div><div class="note hint" id="ge-repeat-note"></div>
   <div class="actions"><button class="btn bad" id="ge-del">Delete</button><span class="spacer"></span><button class="btn ghost" data-close="groc-ed">Cancel</button><button class="btn primary" id="ge-save">Save</button></div></div></div>
+<div id="recipe-ed" class="sheet"><div class="sheet-panel wide"><button class="rv-title" id="rv-title"></button><div class="note" id="rv-sub"></div><div class="note rv-note" id="rv-note"></div>
+  <div id="rv-body"></div>
+  <div class="actions"><span id="rv-save"></span><span class="spacer"></span><button class="btn ghost" data-close="recipe-ed">Cancel</button><button class="btn primary" id="rv-add">Add to the list</button></div></div></div>
+<input type="file" id="rec-file" accept="image/*" hidden>
 <div id="todo-dt" class="sheet"><div class="sheet-panel wide"><div class="td-head"><button class="box" id="td-box"></button><button class="td-title" id="td-title"></button></div><div class="chips" id="td-chips"></div>
   <label>Notes</label><button class="td-notes" id="td-notes"></button><label>Checklist <span class="soft" id="td-steps-n"></span></label><div class="steps" id="td-steps"></div><div class="row"><button class="btn sm ghost" id="td-addstep">＋ Add a step</button></div>
   <div class="actions"><span class="td-meta" id="td-meta"></span><span class="spacer"></span><button class="btn sm bad" id="td-del">Delete</button><button class="btn sm" id="td-edit">✎ Edit</button><button class="btn sm primary" data-close="todo-dt">Close</button></div></div></div>
@@ -135,6 +141,7 @@
 <script src="core.js"></script>
 <script src="logic.js"></script>
 <script src="screens.js"></script>
+<script src="recipes.js"></script>
 <script src="parent.js"></script>
 <script src="messages.js"></script>
 <script src="photos.js"></script>

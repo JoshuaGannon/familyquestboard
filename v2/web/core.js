@@ -31,7 +31,7 @@ const isPhone = () => S.forcePhone || new URLSearchParams(location.search).has('
 const S = {
   state: null, version: 0, cal: 0, parent: false, server: null, weather: null, error: '', lastOk: null,
   screen: 'home', ptab: 'queue', kid: '', gtab: '', gStore: null, gEssOnly: false, gKeep: [], todoTag: null, todoSort: 'due', todoShowDone: false,
-  bonus: { member: '', points: 5, reason: '' }, calIndex: [], forcePhone: false, online: true, clearedAt: ls.get('fqb2_cleared', {}), clearedOpen: false, checkedOpen: false, gTagOpen: null,
+  bonus: { member: '', points: 5, reason: '' }, calIndex: [], forcePhone: false, online: true, clearedAt: ls.get('fqb2_cleared', {}), clearedOpen: false, checkedOpen: false, gTagOpen: null, gBySection: ls.get('fqb2_bysec', false), ai: null,
 };
 function cfg(key, fb) { const v = S.state && S.state.config ? S.state.config[key] : undefined; return v === undefined || v === null || v === '' ? fb : v; }
 const X = {
@@ -336,7 +336,7 @@ function showScreen(name) {
 function openHash() {
   const h = decodeURIComponent(location.hash || '');
   if (h.startsWith('#chat')) { const cid = h.split('/')[1]; if (cid) Msg.cur = cid; showScreen('messages'); return true; }
-  if (h.startsWith('#go/')) { const [scr, tab] = h.slice(4).split('/'); if (tab && scr === 'parent') S.ptab = tab; showScreen(scr); try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {} return true; }
+  if (h.startsWith('#go/')) { const [scr, tab] = h.slice(4).split('/'); if (tab && scr === 'parent') S.ptab = tab; if (scr === 'groceries') S.gtab = tab === 'recipes' ? 'recipes' : tab === 'memory' ? 'mem' : ''; showScreen(scr); try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {} return true; }
   if (h.length > 1 && SCREENS.includes(h.slice(1))) { showScreen(h.slice(1)); return true; }
   return false;
 }

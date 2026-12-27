@@ -368,6 +368,17 @@ def next_due(due, repeat):
     return nxt
 
 
+def _gmeta_forget_need(ids):
+    """An item left the list: drop the "2 cups · Chili" note a recipe put on it (section and staple stay)."""
+    gm = kv_get("gMeta", {}) or {}
+    hit = False
+    for i in ids:
+        if i in gm and isinstance(gm[i], dict) and gm[i].pop("need", None) is not None:
+            hit = True
+    if hit:
+        kv_set("gMeta", gm)
+
+
 def do(action, b, is_parent):
     """Run one action. Returns a JSON-able dict. Raises ValueError on bad input."""
     if action in PARENT_ACTIONS and not is_parent:
@@ -421,9 +432,15 @@ def _do(action, b):  # noqa: C901 - one big switch is clearer than 40 tiny modul
         st = str(b.get("status", "")).lower()
         st = st if st in ("", "needed", "cart") else ""
         _update("groceries", b.get("id"), {"status": st, "updated_at": now_iso()})
+        if st == "":
+            _gmeta_forget_need([b.get("id")])
         return
     if action == "deleteGrocery":
         _delete("groceries", b.get("id"))
+        gm = kv_get("gMeta", {}) or {}
+        if b.get("id") in gm:
+            gm.pop(b.get("id"), None)
+            kv_set("gMeta", gm)
         f = kv_get("gFreq", {}) or {}
         if b.get("id") in f:
             f.pop(b.get("id"), None)
@@ -431,16 +448,22 @@ def _do(action, b):  # noqa: C901 - one big switch is clearer than 40 tiny modul
         return
     if action == "clearList":
         keep = set(b.get("keep") or [])
+        gone = []
         for g in rows("groceries"):
             if g["status"] and g["id"] not in keep:
+                gone.append(g["id"])
                 _update("groceries", g["id"], {"status": "", "updated_at": now_iso(),
                                                "next_add": step_date(today_key(), g["repeat"]) if g["repeat"] else ""})
+        _gmeta_forget_need(gone)
         return
     if action == "clearPurchased":
+        gone = []
         for g in rows("groceries"):
             if g["status"] == "cart":
+                gone.append(g["id"])
                 _update("groceries", g["id"], {"status": "", "updated_at": now_iso(),
                                                "next_add": step_date(today_key(), g["repeat"]) if g["repeat"] else ""})
+        _gmeta_forget_need(gone)
         return
     # ---- quests
     if action == "submitQuest":
