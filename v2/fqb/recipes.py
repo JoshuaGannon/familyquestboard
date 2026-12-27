@@ -943,7 +943,8 @@ def _save_recipe(rec):
                           "section": it.get("section") if it.get("section") in SECTIONS else "Other", "staple": bool(it.get("staple"))})
     if not items:
         return
-    lst = [r for r in (db.kv_get("recipes", []) or []) if isinstance(r, dict) and str(r.get("title", "")).strip().lower() != title.lower()]
+    gone = {title.lower(), re.sub(r"\s+", " ", str(rec.get("was") or "")).strip().lower()} - {""}     # same name, or the name it was just saved under
+    lst = [r for r in (db.kv_get("recipes", []) or []) if isinstance(r, dict) and str(r.get("title", "")).strip().lower() not in gone]
     lst.append({"id": db.uid(), "title": title, "servings": str(rec.get("servings") or "")[:40], "source": str(rec.get("source") or "")[:500],
                 "items": items, "at": db.now_iso()})
     db.kv_set("recipes", lst[-200:])

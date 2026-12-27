@@ -144,7 +144,7 @@ function bind() {
     if (!RV.state) return;
     if (e.target.closest('#rv-add')) return RV.add();
     if (e.target.closest('#rv-title')) return RV.rename();
-    if (e.target.closest('[data-rv-save]')) { RV.state.save = !RV.state.save; RV.draw(); return; }
+    if (e.target.closest('[data-rv-save]')) return RV.saveNow();
     const st = e.target.closest('[data-rv-star]'); if (st) return RV.star(+st.dataset.rvStar);
     const sc = e.target.closest('[data-rv-sec]'); if (sc) return RV.section(+sc.dataset.rvSec);
     const tg = e.target.closest('[data-rv-toggle]'); if (tg) return RV.toggle(+tg.dataset.rvToggle);

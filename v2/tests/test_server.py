@@ -145,6 +145,14 @@ ok(j["status"] == "ready" and j["recipe"]["reader"] == "custom" and j["recipe"][
 ok(its["Scallions"]["section"] == "Produce" and its["All-purpose flour"]["staple"] is True, "AI reader: bad section repaired, staple kept")
 jimg = wait_job(recipes.start("image", jpg, "Mom"))
 ok(jimg["status"] == "ready" and jimg["recipe"]["title"] == "Grandma's chili" and len(jimg["recipe"]["items"]) == 4 and not os.listdir(os.path.join(tmp3, "ai")), "photo -> AI reader -> ready; scratch folder cleaned up")
+# Save recipe (without adding anything); saving again under a new name replaces it instead of leaving two
+n0 = len(db.kv_get("recipes", []) or [])
+recipes.save_recipe({"title": "Test stew", "items": [{"name": "Beef", "amount": "1 lb", "section": "Meat & seafood"}]})
+recipes.save_recipe({"title": "Sunday stew", "was": "Test stew", "items": [{"name": "Beef", "amount": "2 lb", "section": "Meat & seafood"}]})
+ts = [r["title"] for r in db.kv_get("recipes", [])]
+ok(len(ts) == n0 + 1 and "Sunday stew" in ts and "Test stew" not in ts, "a recipe saved, then renamed and saved again, is kept once")
+recipes.save_recipe({"title": "Sunday stew", "items": [{"name": "Beef"}]}); ok(len(db.kv_get("recipes", [])) == n0 + 1, "saving the same name twice keeps one")
+with db._lock, db._conn: db.kv_set("recipes", [r for r in db.kv_get("recipes", []) if r["title"] != "Sunday stew"])
 # several screenshots of one recipe are read together
 jm = wait_job(recipes.start("image", [jpg, jpg, jpg], "Mom"))
 ok(jm["status"] == "ready" and jm["recipe"]["title"] == "Chili from 3 pictures" and len(jm["recipe"]["items"]) == 4 and not os.listdir(os.path.join(tmp3, "ai")), "three screenshots -> one recipe; scratch folder cleaned up")

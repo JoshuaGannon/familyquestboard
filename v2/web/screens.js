@@ -265,7 +265,8 @@ function renderGroceries() {
   const all = everything.filter(g => inStore(g) && (!S.gEssOnly || !isNice(g)));
   const groups = {}; all.forEach(g => { (groups[gLetter(g)] = groups[gLetter(g)] || []).push(g); });
   const chip = (g) => { const st = gStatus(g); return `<button class="gchip ${st} ${isNice(g) ? 'nice' : ''}" data-id="${esc(g.id)}"><span class="box">${st === 'cart' ? '✓' : st === 'needed' ? '🛒' : ''}</span><span><div class="name">${esc(g.item)}</div><div class="note">${esc([storesOf(g).join(', '), g.note].filter(Boolean).join(' · '))}</div></span></button>`; };
-  list.innerHTML = all.length ? LETTERS.filter(L => groups[L]).map(L => `<div class="lsec" data-letter="${L}"><div class="lhead">${L}</div><div class="lgrid">${groups[L].map(chip).join('')}</div></div>`).join('') : `<div class="empty">Nothing remembered yet — add something to the list and it’ll be here.</div>`;
+  const key = '<div class="mkey"><span><i class="needed">🛒</i>on the list, still to buy</span><span><i class="cart">✓</i>checked off, not cleared yet</span><span><i></i>not on the list</span></div>';
+  list.innerHTML = all.length ? key + LETTERS.filter(L => groups[L]).map(L => `<div class="lsec" data-letter="${L}"><div class="lhead">${L}</div><div class="lgrid">${groups[L].map(chip).join('')}</div></div>`).join('') : `<div class="empty">Nothing remembered yet — add something to the list and it’ll be here.</div>`;
   rail.innerHTML = LETTERS.map(L => `<span data-l="${L}" class="${groups[L] ? '' : 'muted'}" style="${groups[L] ? '' : 'opacity:.3'}">${L}</span>`).join('');
 }
 function jumpToLetter(L) {

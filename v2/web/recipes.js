@@ -83,7 +83,7 @@ const RV = {
       const have = typeof m.staple === 'boolean' ? m.staple : !!it.staple, onList = !!g && gStatus(g) === 'needed';
       return { name: g ? g.item : it.name, amount: it.amount || '', section: m.section || it.section || 'Other', sectionSet: false, have, starred: m.staple === true, stapleSet: null, onList, add: !onList && !have, isNew: !g };
     });
-    this.state = { title: recipe.title || 'Recipe', servings: recipe.servings || '', source: recipe.source || '', note: recipe.note || '', reader: recipe.reader || 'basic', job: jobId || null, savedId: savedId || null, save: !savedId, rows };
+    this.state = { title: recipe.title || 'Recipe', servings: recipe.servings || '', source: recipe.source || '', note: recipe.note || '', reader: recipe.reader || 'basic', job: jobId || null, savedId: savedId || null, savedNow: false, savedAs: null, rows };
     this.draw(); Sheet.open('recipe-ed');
   },
   close() { Sheet.close('recipe-ed'); this.state = null; },
@@ -100,8 +100,8 @@ const RV = {
       `<div class="khead">🛒 Need to get · ${need.length}</div>${need.length ? `<div class="klist">${bySec(need).map(i => row(s.rows[i], i)).join('')}</div>` : '<div class="note hint" style="margin:4px">Nothing — tap anything below that you do need.</div>'}`
       + (have.length ? `<div class="khead">🏠 Probably have · ${have.length} <span class="soft">tap any you’re out of</span></div><div class="klist">${bySec(have).map(i => row(s.rows[i], i)).join('')}</div>` : '')
       + (on.length ? `<div class="khead">Already on the list · ${on.length} <span class="soft">still to buy</span></div><div class="klist">${bySec(on).map(i => row(s.rows[i], i)).join('')}</div>` : '')
-      + `<div class="note hint" style="margin-top:12px">Tap an item to move it between <b>need</b> and <b>have</b>. <b>☆</b> marks something you usually keep at home, so next time it starts under “probably have”. Tap the section to fix where it’s found in the store.</div>`;
-    $('#rv-save').innerHTML = s.savedId ? '' : `<button class="btn sm ${s.save ? 'good' : 'ghost'}" data-rv-save>${s.save ? '✓ Save this recipe' : 'Save this recipe'}</button>`;
+      + `<div class="note hint" style="margin-top:12px">Tap an item to move it between <b>need</b> and <b>have</b>. <b>☆</b> marks something you usually keep at home, so next time it starts under “probably have”. Tap the section to fix where it’s found in the store.${s.savedId ? '' : ' The recipe is kept under <b>Saved recipes</b> when you add from it, or tap <b>Save recipe</b> to keep it without adding anything.'}</div>`;
+    $('#rv-save').innerHTML = s.savedId ? '' : s.savedNow ? '<span class="rvsaved">✓ Saved</span>' : '<button class="btn sm" data-rv-save>💾 Save recipe</button>';
     $('#rv-add').textContent = need.length ? `Add ${need.length} to the list` : 'Done';
   },
   toggle(i) { const r = this.state.rows[i]; if (r.onList) { toast(`${r.name} is already on the list`); return; } r.add = !r.add; this.draw(); },
@@ -112,17 +112,28 @@ const RV = {
     if (v && this.state) { r.section = v; r.sectionSet = true; this.draw(); }
   },
   async rename() { const v = await KB.open({ title: 'Recipe name', initial: this.state.title }); if (v !== null && v.trim() && this.state) { this.state.title = v.trim(); this.draw(); } },
+  // what gets kept under Saved recipes ("was" = the name it was saved under a moment ago, so a rename replaces it)
+  recipeOf(s) { return { title: s.title, was: s.savedAs || '', servings: s.servings, source: s.source, items: s.rows.map(r => ({ name: r.name, amount: r.amount, section: r.section, staple: r.starred || (!r.add && !r.onList) })) }; },
+  // Save recipe: saves right now, whether or not anything is added to the list
+  async saveNow() {
+    const s = this.state; if (!s || s.savedId) return;
+    try {
+      await api('/api/recipe/save', { recipe: this.recipeOf(s) });
+      s.savedNow = true; s.savedAs = s.title; if (this.state === s) this.draw();
+      toast(`${s.title} saved — it’s under Saved recipes`); await Sync.refresh();
+    } catch (e) { toast(e.message || 'Couldn’t save that', true); }
+  },
   async add() {
     const s = this.state; if (!s) return;
-    const recipe = { title: s.title, servings: s.servings, source: s.source, items: s.rows.map(r => ({ name: r.name, amount: r.amount, section: r.section, staple: r.starred || (!r.add && !r.onList) })) };
+    const recipe = this.recipeOf(s);
     const items = s.rows.map(r => ({ name: r.name, amount: r.amount, section: r.section, section_set: r.sectionSet, add: r.add && !r.onList, staple: r.stapleSet }));
     this.close();
     // a check-off from a moment ago must not un-add something that is going back on the list
     for (const it of items) if (it.add) { const g = (S.state.groceries || []).find(x => x.item.trim().toLowerCase() === it.name.trim().toLowerCase()); if (g) Outbox.forget(g.id); }
     try {
-      const out = await api('/api/recipe/add', { title: s.title, by: Me.who(), job: s.job, save: s.save && !s.savedId, recipe, items });
+      const out = await api('/api/recipe/add', { title: s.title, by: Me.who(), job: s.job, save: !s.savedId, recipe, items });
       S.gtab = out.added ? 'list' : 'recipes'; await Sync.refresh(); render();
-      toast(out.added ? `${out.added} item${out.added === 1 ? '' : 's'} added from ${s.title} 🛒` : s.save && !s.savedId ? 'Recipe saved' : 'Nothing to add');
+      toast(out.added ? `${out.added} item${out.added === 1 ? '' : 's'} added from ${s.title} 🛒${s.savedId ? '' : ' · recipe saved'}` : !s.savedId ? `${s.title} saved — it’s under Saved recipes` : 'Nothing to add');
     } catch (e) { toast(e.message || 'Couldn’t add those', true); }
   },
 };

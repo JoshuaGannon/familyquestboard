@@ -203,7 +203,15 @@ const assert = (c, m) => { if (!c) { console.log('  FAIL:', m); process.exitCode
   await wall.setInputFiles('#rec-file', { name: 'recipe.png', mimeType: 'image/png', buffer: png });
   await wall.waitForSelector('.rjob.ready', { timeout: 20000 });
   assert(/Grandma's chili/.test(await wall.textContent('.rjob.ready')), 'photo → read by the AI reader → inbox');
+  // Save recipe is an action: it saves on the spot, even if you then cancel without adding anything
+  await wall.click('.rjob.ready [data-rec-open]'); await wall.waitForTimeout(300);
+  assert(/Save recipe/.test(await txt('#rv-save')), 'review sheet offers Save recipe');
+  await wall.click('[data-rv-save]'); await wall.waitForTimeout(900);
+  assert(/Saved/.test(await txt('#rv-save')) && await wall.locator('[data-rv-save]').count() === 0, 'tapping it shows Saved (no switch to flip back off)');
+  await wall.click('[data-close="recipe-ed"]'); await wall.waitForTimeout(300);
+  assert(await wall.locator('.krow.rsaved', { hasText: "Grandma's chili" }).count() === 1, 'the recipe is under Saved recipes after Save + Cancel');
   await wall.click('.rjob.ready [data-rec-drop]'); await wall.waitForTimeout(600); assert(await wall.locator('.rjob').count() === 0, 'inbox entry dismissed');
+  assert(await wall.locator('.krow.rsaved', { hasText: "Grandma's chili" }).count() === 1, 'dismissing the inbox entry leaves the saved recipe alone');
   // three screenshots of one long recipe, picked together
   await wall.setInputFiles('#rec-file', [1, 2, 3].map(i => ({ name: `shot${i}.png`, mimeType: 'image/png', buffer: png })));
   await wall.waitForSelector('.rjob.ready', { timeout: 20000 });
