@@ -15,7 +15,7 @@ const Rec = {
     const job = (j) => {
       const who = j.by ? ` · ${esc(j.by)}` : '';
       if (j.status === 'working') return `<div class="rjob working"><span class="ri rspin">⏳</span><span class="rt"><b>Reading ${esc(j.label || 'recipe')}…</b><small>${ai ? `${esc(this.aiName())} is working on it — usually under a minute` : 'one moment'}${who}</small></span><button class="rx" data-rec-drop="${esc(j.id)}">✕</button></div>`;
-      if (j.status === 'error') return `<div class="rjob err"><span class="ri">⚠️</span><span class="rt"><b>${esc(j.label || 'Recipe')}</b><small>${esc(j.error || 'Couldn’t read that')}</small></span><button class="rx" data-rec-drop="${esc(j.id)}">✕</button></div>`;
+      if (j.status === 'error') return `<div class="rjob err"><span class="ri">⚠️</span><span class="rt"><b>${esc(j.label || 'Recipe')}</b><small>${esc(j.error || 'Couldn’t read that')}</small>${j.kind === 'url' ? '<button class="btn sm rshot" data-rec-new="photo">📷 Send a screenshot instead</button>' : ''}</span><button class="rx" data-rec-drop="${esc(j.id)}">✕</button></div>`;
       const n = (j.recipe && j.recipe.items || []).length;
       return `<div class="rjob ready"><button class="rmain" data-rec-open="${esc(j.id)}"><span class="ri">🍳</span><span class="rt"><b>${esc(j.recipe && j.recipe.title || j.label || 'Recipe')}</b><small>${n} ingredient${n === 1 ? '' : 's'} · tap to review${who}</small></span><span class="rgo">Review ›</span></button><button class="rx" data-rec-drop="${esc(j.id)}">✕</button></div>`;
     };

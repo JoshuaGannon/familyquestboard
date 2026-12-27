@@ -282,7 +282,7 @@ def fetch_page(url):
         raise Fail("That doesn’t look like a web link")
     _public_host(u.hostname)
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+        "User-Agent": "FamilyQuestBoard/2 (a family's home recipe reader; fetches one page when someone shares a link)",
         "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5", "Accept-Language": "en-US,en;q=0.8"})
     try:
         with urllib.request.build_opener(_SafeRedirect).open(req, timeout=20) as r:
@@ -291,7 +291,10 @@ def fetch_page(url):
     except Fail:
         raise
     except urllib.error.HTTPError as e:
-        raise Fail(f"That site wouldn’t let the board read the page (error {e.code}). Try a screenshot of the ingredients instead.")
+        host = re.sub(r"^www\.", "", urlparse(e.url or url).hostname or "that site")
+        if e.code in (401, 403, 406, 429, 451, 503):
+            raise Fail(f"{host} doesn’t let apps like the board read its pages (error {e.code}). Open the recipe on your phone, take a screenshot of the ingredients, and send that instead.")
+        raise Fail(f"{host} answered with an error ({e.code}). Check the link, or send a screenshot of the ingredients instead.")
     except Exception as e:  # noqa: BLE001
         raise Fail(f"Couldn’t open that link ({type(e).__name__}). Try a screenshot of the ingredients instead.")
     try:
