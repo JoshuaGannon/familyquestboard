@@ -139,7 +139,7 @@ function bind() {
     const dl = e.target.closest('[data-rec-del]'); if (dl) return Rec.forget(dl.dataset.recDel);
     const sv = e.target.closest('[data-rec-saved]'); if (sv) { const r = Rec.saved().find(x => x.id === sv.dataset.recSaved); if (r) RV.open(r, null, r.id); }
   });
-  on($('#rec-file'), 'change', e => Rec.picked(e.target.files && e.target.files[0]));
+  on($('#rec-file'), 'change', e => Rec.picked(e.target.files));
   on($('#recipe-ed'), 'click', e => {
     if (!RV.state) return;
     if (e.target.closest('#rv-add')) return RV.add();

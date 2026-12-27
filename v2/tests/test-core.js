@@ -194,6 +194,13 @@ const assert = (c, m) => { if (!c) { console.log('  FAIL:', m); process.exitCode
   await wall.waitForSelector('.rjob.ready', { timeout: 20000 });
   assert(/Grandma's chili/.test(await wall.textContent('.rjob.ready')), 'photo → read by the AI reader → inbox');
   await wall.click('.rjob.ready [data-rec-drop]'); await wall.waitForTimeout(600); assert(await wall.locator('.rjob').count() === 0, 'inbox entry dismissed');
+  // three screenshots of one long recipe, picked together
+  await wall.setInputFiles('#rec-file', [1, 2, 3].map(i => ({ name: `shot${i}.png`, mimeType: 'image/png', buffer: png })));
+  await wall.waitForSelector('.rjob.ready', { timeout: 20000 });
+  assert(await wall.locator('.rjob').count() === 1 && /Chili from 3 pictures/.test(await wall.textContent('.rjob.ready')), 'three screenshots picked together → one recipe in the inbox');
+  await wall.click('.rjob.ready [data-rec-drop]'); await wall.waitForTimeout(600);
+  await wall.setInputFiles('#rec-file', [1, 2, 3, 4, 5, 6, 7].map(i => ({ name: `shot${i}.png`, mimeType: 'image/png', buffer: png }))); await wall.waitForTimeout(500);
+  assert(await wall.locator('.rjob').count() === 0, 'seven pictures: refused with a message, nothing sent');
   // shared from another app (Android share sheet posts here)
   const shr = await wall.request.post(URL + '/share', { multipart: { title: 'Dinner', image: { name: 's.png', mimeType: 'image/png', buffer: png } }, maxRedirects: 0 });
   assert(shr.status() === 303 && /#go\/groceries\/recipes/.test(shr.headers()['location'] || ''), 'share target accepts a picture and sends you to Recipes');

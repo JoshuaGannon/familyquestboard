@@ -489,10 +489,14 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/recipe/import":
             try:
                 by = str(body.get("by") or "")
-                if body.get("image"):
+                pics = body.get("images") if isinstance(body.get("images"), list) else ([body["image"]] if body.get("image") else [])
+                if pics:
                     import base64
-                    b64 = str(body["image"]).split(",", 1)[-1]
-                    jid = recipes.start("image", base64.b64decode(b64 + "=" * (-len(b64) % 4)), by)
+                    raw = []
+                    for p in pics[:recipes.MAX_IMAGES + 1]:        # one over the limit, so start() can say so
+                        b64 = str(p).split(",", 1)[-1]
+                        raw.append(base64.b64decode(b64 + "=" * (-len(b64) % 4)))
+                    jid = recipes.start("image", raw, by)
                 elif body.get("url"):
                     jid = recipes.start("url", body["url"], by)
                 else:

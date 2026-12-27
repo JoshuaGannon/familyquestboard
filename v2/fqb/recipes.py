@@ -54,6 +54,7 @@ DEFAULT_ARGS = {
 AI_TIMEOUT = 180
 MAX_PAGE = 3_000_000
 MAX_IMAGE = 15_000_000
+MAX_IMAGES = 6            # screenshots of one recipe that can be sent together
 _data_dir = None
 _slots = threading.Semaphore(2)          # at most two recipes being read at once (it's a Pi)
 
@@ -134,6 +135,7 @@ def ai_set(provider, model=None):
 
 # ---------------------------------------------------------------- calling the CLI
 def _argv(provider, prompt, image, model, timeout):
+    images = [image] if isinstance(image, str) else list(image or [])
     over = _file_cfg().get(provider)
     if provider == "custom":
         tmpl = _file_cfg().get("custom") or []
@@ -147,9 +149,12 @@ def _argv(provider, prompt, image, model, timeout):
         if a == "{model_args}":
             out += ["--model", model] if model else []
         elif a == "{image_args}":
-            out += ["-i", image] if image else []
+            for im in images:
+                out += ["-i", im]
+        elif a == "{image}":                       # one argument per picture
+            out += images or [""]
         else:
-            out.append(a.replace("{prompt}", prompt).replace("{image}", image or "").replace("{timeout}", str(timeout)))
+            out.append(a.replace("{prompt}", prompt).replace("{image}", images[0] if images else "").replace("{timeout}", str(timeout)))
     if out:
         out[0] = _which(out[0]) or out[0]
     return out
@@ -560,8 +565,15 @@ def _memory():
 def build_prompt(kind, body, image_name=None, title=""):
     mem = _memory()[:400]
     mem_txt = "\n".join(("* " if st else "- ") + n for n, st in mem) or "(nothing yet)"
-    if kind == "image":
-        what = (f"The recipe is in the image file \"{image_name}\" in the current folder. Open that one file and read it. "
+    names = [image_name] if isinstance(image_name, str) else list(image_name or [])
+    if kind == "image" and len(names) > 1:
+        what = (f"ONE recipe is spread over {len(names)} image files in the current folder: " + ", ".join(f'"{n}"' for n in names) + ". "
+                "Open each of those files and read them all, then answer for the whole recipe. They are photos or screenshots of the same recipe "
+                "(pages of a cookbook, or a long web page captured in pieces) and may be out of order. "
+                "Screenshots usually overlap: an ingredient line that shows up in two pictures is the same line, so count it once and do not add its amount twice.")
+        data = ""
+    elif kind == "image":
+        what = (f"The recipe is in the image file \"{names[0]}\" in the current folder. Open that one file and read it. "
                 "It may be a photo of a cookbook page, a screenshot, or a handwritten card.")
         data = ""
     elif kind == "lines":
@@ -601,7 +613,8 @@ THE FAMILY'S LIST (items they have bought before; * = they usually have it at ho
 
 def ai_read(kind, body, cwd, image_name=None, title=""):
     """-> (result dict | None, detail)."""
-    ok, out, detail = run_ai(build_prompt(kind, body, image_name, title), cwd, image=image_name)
+    extra = 0 if isinstance(image_name, str) else max(0, len(image_name or []) - 1)      # more pictures, more time
+    ok, out, detail = run_ai(build_prompt(kind, body, image_name, title), cwd, image=image_name, timeout=AI_TIMEOUT + 30 * extra)
     if not ok:
         return None, detail
     obj = find_recipe_json(out)
@@ -733,11 +746,17 @@ def start(kind, data, by="", label=""):
         data = data[:20000]
         label = label or "Pasted text"
     elif kind == "image":
-        if not data or len(data) > MAX_IMAGE:
-            raise ValueError("That picture is too big" if data else "No picture")
-        if not sniff_image(data):
-            raise ValueError("That file isn’t a picture the board can read (use a JPG or PNG)")
-        label = label or "Photo"
+        data = [data] if isinstance(data, (bytes, bytearray)) else [d for d in (data or []) if d]
+        if not data:
+            raise ValueError("No picture")
+        if len(data) > MAX_IMAGES:
+            raise ValueError(f"That’s {len(data)} pictures — send {MAX_IMAGES} or fewer for one recipe")
+        for d in data:
+            if len(d) > MAX_IMAGE:
+                raise ValueError("That picture is too big")
+            if not sniff_image(d):
+                raise ValueError("That file isn’t a picture the board can read (use a JPG or PNG)")
+        label = (label or "Photo") if len(data) == 1 else f"{len(data)} pictures"
     else:
         raise ValueError("Unknown kind")
     jid = db.uid()
@@ -747,7 +766,7 @@ def start(kind, data, by="", label=""):
     return jid
 
 
-def _prepare_image(data, folder):
+def _prepare_image(data, folder, stem="recipe"):
     ext = sniff_image(data)
     try:
         from PIL import Image, ImageOps
@@ -757,13 +776,13 @@ def _prepare_image(data, folder):
             pillow_heif.register_heif_opener()
         im = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
         im.thumbnail((2000, 2000))
-        name = "recipe.jpg"
+        name = stem + ".jpg"
         im.convert("RGB").save(os.path.join(folder, name), "JPEG", quality=88)
         return name
     except Exception:  # noqa: BLE001 - no Pillow, or it couldn't read it: hand the file over as it is
         if ext == "heic":
             raise Fail("That photo is in HEIC format — share it as a JPG or take a screenshot of it.")
-        name = "recipe." + ext
+        name = stem + "." + ext
         with open(os.path.join(folder, name), "wb") as f:
             f.write(data)
         return name
@@ -786,8 +805,11 @@ def _work(jid, kind, data):
                     title, text = page_title(page), page_text(page)
             elif kind == "text":
                 text = data
+            elif len(data) == 1:
+                image_name = _prepare_image(data[0], folder)
             else:
-                image_name = _prepare_image(data, folder)
+                image_name = [_prepare_image(d, folder, f"recipe-{i}") for i, d in enumerate(data, 1)]
+            many = isinstance(image_name, list)
             provider = ai_cfg()["provider"]
             result, note, reader = None, "", "basic"
             if provider != "off":
@@ -802,7 +824,7 @@ def _work(jid, kind, data):
                 if result is not None:
                     reader = provider
                 elif kind == "image":
-                    raise Fail("The AI reader couldn’t read that picture: " + detail)
+                    raise Fail(("The AI reader couldn’t read those pictures: " if many else "The AI reader couldn’t read that picture: ") + detail)
                 else:
                     note = "The AI reader didn’t answer (" + detail + "), so the basic reader was used."
             elif kind == "image":
@@ -957,9 +979,9 @@ def parse_multipart(content_type, body):
 
 def from_share(fields, files, by="Shared"):
     """Whatever another app shared: a picture, a link, or some text. Returns the inbox id (or raises ValueError)."""
-    for _name, _fn, data in files:
-        if data and sniff_image(data):
-            return start("image", data, by, "Shared picture")
+    pics = [data for _name, _fn, data in files if data and sniff_image(data)]
+    if pics:
+        return start("image", pics[:MAX_IMAGES], by, "Shared picture")
     blob = " ".join(str(fields.get(k) or "") for k in ("url", "text", "title"))
     m = re.search(r"https?://[^\s<>\"']+", blob)
     if m:

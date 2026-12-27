@@ -20,7 +20,7 @@ const Rec = {
       return `<div class="rjob ready"><button class="rmain" data-rec-open="${esc(j.id)}"><span class="ri">🍳</span><span class="rt"><b>${esc(j.recipe && j.recipe.title || j.label || 'Recipe')}</b><small>${n} ingredient${n === 1 ? '' : 's'} · tap to review${who}</small></span><span class="rgo">Review ›</span></button><button class="rx" data-rec-drop="${esc(j.id)}">✕</button></div>`;
     };
     return `<div class="rec-add"><button class="btn primary" data-rec-new="photo">📷 Photo or screenshot</button><button class="btn" data-rec-new="link">🔗 Paste a link</button><button class="btn" data-rec-new="text">📝 Paste text</button></div>
-      <div class="note hint rec-how">${ai ? `Send a recipe and ${esc(this.aiName())} works out what to buy, which store section it’s in, and what you probably already have. Nothing goes on the list until you say so.` : 'Links and pasted text work with the basic reader. <b>Photos and screenshots need the AI reader</b> — a parent can turn it on under Parents → Settings → Recipe reader.'}${isPhone() ? ' You can also <b>share</b> a link or screenshot from any app straight to Quest Board.' : ''}</div>
+      <div class="note hint rec-how">${ai ? `Send a recipe and ${esc(this.aiName())} works out what to buy, which store section it’s in, and what you probably already have. Nothing goes on the list until you say so. Recipe too long for one screenshot? Pick up to ${this.MAX} pictures at once and they’re read as one recipe.` : 'Links and pasted text work with the basic reader. <b>Photos and screenshots need the AI reader</b> — a parent can turn it on under Parents → Settings → Recipe reader.'}${isPhone() ? ' You can also <b>share</b> a link or screenshot from any app straight to Quest Board.' : ''}</div>
       ${inbox.length ? `<div class="khead">To review</div>${inbox.map(job).join('')}` : ''}
       <div class="khead">Saved recipes${saved.length ? ` · ${saved.length}` : ''}</div>
       ${saved.length ? `<div class="klist">${saved.map(r => `<div class="krow rsaved" data-rec-id="${esc(r.id)}"><button class="kmain" data-rec-saved="${esc(r.id)}"><span class="ktext"><span class="name">🍳 ${esc(r.title)}</span><span class="sub">${(r.items || []).length} ingredients${r.servings ? ` · serves ${esc(r.servings)}` : ''}${r.source ? ` · ${esc(hostOf(r.source))}` : ''}</span></span><span class="rgo">Cook this ›</span></button><button class="ktag add" data-rec-del="${esc(r.id)}">🗑</button></div>`).join('')}</div>` : '<div class="empty" style="padding:22px 12px;font-size:16px">Nothing saved yet. When you review a recipe, tick <b>Save this recipe</b> and it stays here for next time.</div>'}`;
@@ -51,11 +51,16 @@ const Rec = {
       return c.toDataURL('image/jpeg', 0.86);
     } catch (_) { return raw(); }
   },
-  async picked(file) {
-    if (!file) return;
-    if (file.size > 25e6) { toast('That picture is too big', true); return; }
-    toast('Sending the picture…');
-    this.send({ image: await this.shrink(file) }, 'the picture');
+  // one picture, or several of the same recipe (a long page captured in pieces): they are read together as one
+  MAX: 6,
+  async picked(files) {
+    files = Array.from(files || []); if (!files.length) return;
+    if (files.some(f => f.size > 25e6)) { toast('One of those pictures is too big', true); return; }
+    if (files.length > this.MAX) { toast(`That’s ${files.length} pictures — pick ${this.MAX} or fewer for one recipe`, true); return; }
+    const many = files.length > 1;
+    toast(many ? `Sending ${files.length} pictures…` : 'Sending the picture…');
+    const images = []; for (const f of files) images.push(await this.shrink(f));
+    this.send({ images }, many ? `${files.length} pictures as one recipe` : 'the picture');
   },
   drop(id) { X.op({ op: 'remove', key: 'recipeInbox', id }); render(); },
   async forget(id) {

@@ -145,6 +145,20 @@ ok(j["status"] == "ready" and j["recipe"]["reader"] == "custom" and j["recipe"][
 ok(its["Scallions"]["section"] == "Produce" and its["All-purpose flour"]["staple"] is True, "AI reader: bad section repaired, staple kept")
 jimg = wait_job(recipes.start("image", jpg, "Mom"))
 ok(jimg["status"] == "ready" and jimg["recipe"]["title"] == "Grandma's chili" and len(jimg["recipe"]["items"]) == 4 and not os.listdir(os.path.join(tmp3, "ai")), "photo -> AI reader -> ready; scratch folder cleaned up")
+# several screenshots of one recipe are read together
+jm = wait_job(recipes.start("image", [jpg, jpg, jpg], "Mom"))
+ok(jm["status"] == "ready" and jm["recipe"]["title"] == "Chili from 3 pictures" and len(jm["recipe"]["items"]) == 4 and not os.listdir(os.path.join(tmp3, "ai")), "three screenshots -> one recipe; scratch folder cleaned up")
+pm = recipes.build_prompt("image", "", ["recipe-1.jpg", "recipe-2.jpg"])
+ok('"recipe-1.jpg", "recipe-2.jpg"' in pm and "count it once" in pm and "Open that one file" not in pm, "the reader is told the pictures are one recipe and that overlaps count once")
+ok("Open that one file" in recipes.build_prompt("image", "", "recipe.jpg"), "a single picture is asked for the old way")
+try: recipes.start("image", [jpg] * (recipes.MAX_IMAGES + 1)); ok(False, "too many pictures refused")
+except ValueError as e: ok(str(recipes.MAX_IMAGES) in str(e), "too many pictures refused, and it says how many are allowed")
+try: recipes.start("image", [jpg, b"not a picture"]); ok(False, "a junk file among the pictures is refused")
+except ValueError: ok(True, "a junk file among the pictures is refused")
+mp2 = b"".join(b"--BOUND\r\nContent-Disposition: form-data; name=\"image\"; filename=\"s%d.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n" % i + jpg + b"\r\n" for i in (1, 2)) + b"--BOUND--\r\n"
+f2, fl2 = recipes.parse_multipart("multipart/form-data; boundary=BOUND", mp2)
+js = wait_job(recipes.from_share(f2, fl2))
+ok(len(fl2) == 2 and js["status"] == "ready" and js["recipe"]["title"] == "Chili from 2 pictures", "two pictures shared from another app arrive as one recipe")
 # onto the list
 r = recipes.add_to_list({"title": "Pancakes", "by": "Dad", "job": j["id"], "save": True, "recipe": j["recipe"], "items": [
     {"name": "Milk", "amount": "1 1/2 cups", "section": "Dairy & eggs", "add": True, "staple": None},
