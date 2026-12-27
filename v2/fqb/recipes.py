@@ -901,8 +901,10 @@ def add_to_list(body):
             if not name:
                 continue
             add, staple = bool(it.get("add")), it.get("staple")
-            ex = db._conn.execute("SELECT id FROM groceries WHERE lower(trim(item))=?", (name.lower(),)).fetchone()
+            ex = db._conn.execute("SELECT id, status FROM groceries WHERE lower(trim(item))=?", (name.lower(),)).fetchone()
             gid = ex["id"] if ex else None
+            # "on the list" = unchecked and still to buy; a checked-off item is not, so it goes back on as a fresh need
+            was_needed = bool(ex) and str(ex["status"] or "").lower() in ("needed", "true")
             if add:
                 gid = db._do("addGrocery", {"item": name, "list": True, "by": by})["id"]
                 added += 1
@@ -918,7 +920,7 @@ def add_to_list(body):
                 m["staple"] = staple
             if add:
                 need = " · ".join(x for x in (re.sub(r"\s+", " ", str(it.get("amount") or "")).strip()[:40], title) if x)
-                prev = m.get("need", "")
+                prev = m.get("need", "") if was_needed else ""
                 m["need"] = need if not prev or need in prev else (prev + "; " + need)[:200]
             meta[gid] = m
         db.kv_set("gMeta", meta)

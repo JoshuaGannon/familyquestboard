@@ -187,7 +187,17 @@ const assert = (c, m) => { if (!c) { console.log('  FAIL:', m); process.exitCode
   assert(await wall.locator('.rjob').count() === 0 && await wall.locator('.krow.rsaved', { hasText: 'Pancakes' }).count() === 1, 'inbox cleared, recipe saved for next time');
   await wall.click('.krow.rsaved [data-rec-saved]'); await wall.waitForTimeout(300);
   assert(/saved recipe/.test(await txt('#rv-sub')) && /Already on the list · \d/.test(await txt('#rv-body')), 'cook a saved recipe again: knows what is already on the list');
+  assert((await rvRow('Scallions').getAttribute('class')).includes('onlist'), 'an unchecked item still to buy counts as on the list');
   await wall.click('[data-close="recipe-ed"]');
+  // checked off is NOT "on the list": cook it again and the checked item is back under need
+  await wall.click('[data-gview=""]'); await wall.waitForTimeout(300);
+  await wall.locator('#groc-items .krow:not(.done)', { hasText: 'Scallions' }).locator('[data-check]').first().click(); await wall.waitForTimeout(900);
+  await wall.click('[data-gview="recipes"]'); await wall.waitForTimeout(300);
+  await wall.click('.krow.rsaved [data-rec-saved]'); await wall.waitForTimeout(300);
+  const scCls = await rvRow('Scallions').getAttribute('class');
+  assert(!scCls.includes('onlist') && scCls.includes('add') && !/Already on the list[^]*Scallions/.test(await txt('#rv-body')), 'a checked-off item is not “already on the list”; it is offered under need');
+  await wall.click('#rv-add'); await wall.waitForTimeout(1500);
+  assert(await wall.locator('#groc-items .krow:not(.done)', { hasText: 'Scallions' }).count() === 1 && !/;/.test(await wall.locator('#groc-items .krow', { hasText: 'Scallions' }).textContent()), 'adding it puts it back on the to-buy list with a fresh note');
   // a photo (1x1 PNG is enough for the stand-in reader)
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   await wall.setInputFiles('#rec-file', { name: 'recipe.png', mimeType: 'image/png', buffer: png });
