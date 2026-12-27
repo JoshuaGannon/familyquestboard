@@ -891,7 +891,7 @@ def add_to_list(body):
     """items: [{name, amount, section, add: bool, staple: true|false|null}]  ->  {added, remembered}"""
     title = re.sub(r"\s+", " ", str(body.get("title") or "")).strip()[:80]
     by = str(body.get("by") or "Recipe")[:40]
-    added = remembered = 0
+    added = remembered = more = 0
     with db._lock, db._conn:
         meta = db.kv_get("gMeta", {}) or {}
         for it in (body.get("items") or [])[:120]:
@@ -918,10 +918,22 @@ def add_to_list(body):
                 m["section"] = it["section"]
             if isinstance(staple, bool):
                 m["staple"] = staple
-            if add:
-                need = " · ".join(x for x in (re.sub(r"\s+", " ", str(it.get("amount") or "")).strip()[:40], title) if x)
-                prev = m.get("need", "") if was_needed else ""
-                m["need"] = need if not prev or need in prev else (prev + "; " + need)[:200]
+            if add or (it.get("more") and was_needed):
+                # what each recipe wants of it: [{a: "2 cups", t: "Pancakes"}]. The list adds the amounts up when it shows them.
+                parts = it.get("parts") if isinstance(it.get("parts"), list) else [{"a": it.get("amount"), "t": title}]
+                needs = [n for n in (m.get("needs") or []) if isinstance(n, dict)] if was_needed else []
+                for p in parts[:12]:
+                    if not isinstance(p, dict):
+                        continue
+                    a = re.sub(r"\s+", " ", str(p.get("a") or "")).strip()[:40]
+                    t = re.sub(r"\s+", " ", str(p.get("t") or title)).strip()[:80]
+                    needs = [n for n in needs if str(n.get("t", "")).lower() != t.lower()]      # the same recipe again replaces, never doubles
+                    if a or t:
+                        needs.append({"a": a, "t": t})
+                m.pop("need", None)
+                m["needs"] = needs[-12:]
+                if not add:
+                    more += 1
             meta[gid] = m
         db.kv_set("gMeta", meta)
         rec = body.get("recipe")
@@ -931,7 +943,7 @@ def add_to_list(body):
             lst = [j for j in (db.kv_get("recipeInbox", []) or []) if isinstance(j, dict) and j.get("id") != body["job"]]
             db.kv_set("recipeInbox", lst)
         db.bump()
-    return {"ok": True, "added": added, "remembered": remembered}
+    return {"ok": True, "added": added, "remembered": remembered, "more": more}
 
 
 def _save_recipe(rec):

@@ -136,6 +136,9 @@ function bind() {
     const nw = e.target.closest('[data-rec-new]'); if (nw) { const k = nw.dataset.recNew; return k === 'photo' ? Rec.newPhoto() : k === 'link' ? Rec.newLink() : Rec.newText(); }
     const dr = e.target.closest('[data-rec-drop]'); if (dr) return Rec.drop(dr.dataset.recDrop);
     const op = e.target.closest('[data-rec-open]'); if (op) { const j = Rec.inbox().find(x => x.id === op.dataset.recOpen); if (j && j.recipe) RV.open(j.recipe, j.id); return; }
+    const wk = e.target.closest('[data-rec-week]'); if (wk) return Rec.togglePlan(wk.dataset.recWeek);
+    if (e.target.closest('[data-rec-planclear]')) return Rec.clearPlan();
+    if (e.target.closest('[data-rec-plan]')) return RV.openPlan();
     const dl = e.target.closest('[data-rec-del]'); if (dl) return Rec.forget(dl.dataset.recDel);
     const sv = e.target.closest('[data-rec-saved]'); if (sv) { const r = Rec.saved().find(x => x.id === sv.dataset.recSaved); if (r) RV.open(r, null, r.id); }
   });

@@ -219,6 +219,31 @@ const assert = (c, m) => { if (!c) { console.log('  FAIL:', m); process.exitCode
   await wall.click('.rjob.ready [data-rec-drop]'); await wall.waitForTimeout(600);
   await wall.setInputFiles('#rec-file', [1, 2, 3, 4, 5, 6, 7].map(i => ({ name: `shot${i}.png`, mimeType: 'image/png', buffer: png }))); await wall.waitForTimeout(500);
   assert(await wall.locator('.rjob').count() === 0, 'seven pictures: refused with a message, nothing sent');
+  // amounts add up
+  const sums = await wall.evaluate(() => [sumAmounts(['2', '3']), sumAmounts(['1 cup', '1 1/2 cups']), sumAmounts(['½ cup', '1/4 cup']), sumAmounts(['2 cups', '3 tbsp']), sumAmounts(['1 can (14 oz)', '2 large']), sumAmounts(['1 lb']), sumAmounts(['2 cloves', '1 clove', '']),
+    needText({ needs: [{ a: '2', t: 'A' }, { a: '3', t: 'B' }, { a: '1', t: 'C' }] })]);
+  assert(JSON.stringify(sums) === JSON.stringify(['5', '2½ cups', '¾ cup', '2 cups + 3 tbsp', '2 + 1 can (14 oz)', '1 lb', '3 cloves', '6 · A, B +1']), 'amounts add up: ' + JSON.stringify(sums));
+  // the week: pick recipes, see everything added together, add it to the list
+  for (const [t, eggs, cream] of [['Plan A', '2', '1 cup'], ['Plan B', '3', '1 1/2 cups']])
+    await wall.request.post(URL + '/api/recipe/save', { data: { recipe: { title: t, items: [{ name: 'Quail eggs', amount: eggs, section: 'Dairy & eggs' }, { name: 'Oat cream', amount: cream, section: 'Dairy & eggs' }] } } });
+  await wall.evaluate(async () => { await Sync.refresh(); render(); }); await wall.waitForTimeout(300);
+  assert(await wall.locator('[data-rec-plan]').count() === 0, 'no week card until something is picked');
+  await wall.locator('.krow.rsaved', { hasText: 'Plan A' }).locator('[data-rec-week]').click(); await wall.waitForTimeout(200);
+  await wall.locator('.krow.rsaved', { hasText: 'Plan B' }).locator('[data-rec-week]').click(); await wall.waitForTimeout(200);
+  assert(/2 recipes this week/.test(await wall.textContent('.rweek')) && await wall.locator('.ktag.wk.on').count() === 2, 'two recipes picked for the week');
+  await wall.click('[data-rec-plan]'); await wall.waitForTimeout(300);
+  assert(/This week · 2 recipes/.test(await txt('#rv-title')) && /5 · Plan A, Plan B/.test(await rvRow('Quail eggs').textContent()) && /2½ cups/.test(await rvRow('Oat cream').textContent()) && await wall.locator('[data-rv-save]').count() === 0, 'week review adds the same ingredient up across recipes');
+  await wall.click('#rv-add'); await wall.waitForTimeout(1500);
+  assert(/5 · Plan A, Plan B/.test(await wall.locator('#groc-items .krow', { hasText: 'Quail eggs' }).textContent()) && /2½ cups · Plan A, Plan B/.test(await wall.locator('#groc-items .krow', { hasText: 'Oat cream' }).textContent()), 'the list shows the total and which recipes want it');
+  // a third recipe later in the week adds to what is already on the list
+  await wall.request.post(URL + '/api/recipe/save', { data: { recipe: { title: 'Plan C', items: [{ name: 'Quail eggs', amount: '4', section: 'Dairy & eggs' }] } } });
+  await wall.evaluate(async () => { await Sync.refresh(); S.gtab = 'recipes'; render(); }); await wall.waitForTimeout(300);
+  await wall.locator('.krow.rsaved', { hasText: 'Plan C' }).locator('[data-rec-saved]').click(); await wall.waitForTimeout(300);
+  assert((await rvRow('Quail eggs').getAttribute('class')).includes('onlist'), 'already on the list');
+  await wall.click('#rv-add'); await wall.waitForTimeout(1500);
+  assert(/9 · Plan A, Plan B \+1/.test(await wall.locator('#groc-items .krow', { hasText: 'Quail eggs' }).textContent()), 'cooking one more recipe adds its amount to the item already on the list');
+  await wall.evaluate(() => { S.gtab = 'recipes'; render(); }); await wall.waitForTimeout(200);
+  await wall.click('[data-rec-planclear]'); await wall.waitForTimeout(300); assert(await wall.locator('[data-rec-plan]').count() === 0, 'week cleared');
   // shared from another app (Android share sheet posts here)
   const shr = await wall.request.post(URL + '/share', { multipart: { title: 'Dinner', image: { name: 's.png', mimeType: 'image/png', buffer: png } }, maxRedirects: 0 });
   assert(shr.status() === 303 && /#go\/groceries\/recipes/.test(shr.headers()['location'] || ''), 'share target accepts a picture and sends you to Recipes');

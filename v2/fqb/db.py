@@ -373,8 +373,10 @@ def _gmeta_forget_need(ids):
     gm = kv_get("gMeta", {}) or {}
     hit = False
     for i in ids:
-        if i in gm and isinstance(gm[i], dict) and gm[i].pop("need", None) is not None:
-            hit = True
+        if i in gm and isinstance(gm[i], dict):
+            for k in ("need", "needs"):
+                if gm[i].pop(k, None) is not None:
+                    hit = True
     if hit:
         kv_set("gMeta", gm)
 

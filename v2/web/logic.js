@@ -407,3 +407,48 @@ function nextChange(when) {
   for (let f = 1; f <= 7; f++) { const d = addDays(when, f); const nx = all.filter(p => dayMatches(p.days, d)); if (nx.length) return { at: nx[0].start, mode: nx[0].mode, tomorrow: f === 1, days: f }; }
   return null;
 }
+
+/* ---------- recipe amounts: "2" + "3" = "5", "1 cup" + "1 1/2 cups" = "2½ cups" ----------
+   Same unit adds up; different units sit side by side ("2 cups + 3 tbsp"); anything unreadable is kept as written. */
+const _FR = { '¼': .25, '½': .5, '¾': .75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': .125, '⅜': .375, '⅝': .625, '⅞': .875 };
+const _UNIT = {}; [['cup', 'cups', 'c'], ['tbsp', 'tbs', 'tablespoon', 'tablespoons'], ['tsp', 'teaspoon', 'teaspoons'], ['oz', 'ounce', 'ounces'], ['lb', 'lbs', 'pound', 'pounds'], ['g', 'gram', 'grams'], ['kg'], ['ml'], ['L', 'l', 'liter', 'liters', 'litre', 'litres'],
+  ['clove', 'cloves'], ['can', 'cans'], ['stick', 'sticks'], ['slice', 'slices'], ['bunch', 'bunches'], ['head', 'heads'], ['pinch', 'pinches'], ['package', 'packages', 'pkg'], ['jar', 'jars'], ['bag', 'bags'], ['piece', 'pieces']].forEach(a => a.forEach(w => { _UNIT[w.toLowerCase()] = a[0]; }));
+const _NOPLURAL = new Set(['tbsp', 'tsp', 'oz', 'lb', 'g', 'kg', 'ml', 'L']);
+function parseAmount(str) {
+  const s = String(str || '').trim(); let m, n, rest;
+  if ((m = s.match(/^(\d+)?\s*([¼½¾⅓⅔⅛⅜⅝⅞])\s*(.*)$/))) { n = (+m[1] || 0) + _FR[m[2]]; rest = m[3]; }
+  else if ((m = s.match(/^(\d+)\s+(\d+)\/(\d+)\s*(.*)$/)) && +m[3]) { n = +m[1] + m[2] / m[3]; rest = m[4]; }
+  else if ((m = s.match(/^(\d+)\/(\d+)\s*(.*)$/)) && +m[2]) { n = m[1] / m[2]; rest = m[3]; }
+  else if ((m = s.match(/^(\d+(?:\.\d+)?)\s*(.*)$/))) { n = +m[1]; rest = m[2]; }
+  else return null;
+  if (/^(-|–|to\b|or\b|x\b)/i.test(rest) || /\(/.test(rest)) return null;       // "2-3", "1 can (14 oz)": keep as written
+  rest = rest.replace(/\b(large|medium|small|whole|heaping|level|scant)\b/gi, '').replace(/[.,;]+$/, '').replace(/\s+/g, ' ').trim();
+  const low = rest.toLowerCase(), unit = _UNIT[low];
+  return { n, key: unit !== undefined ? unit : low.replace(/s$/, ''), unit: unit !== undefined ? unit : null, label: rest };
+}
+function fmtAmount(n) {
+  let whole = Math.floor(n + 1e-9); const frac = n - whole;
+  const hit = [[0, ''], [.125, '⅛'], [.25, '¼'], [1 / 3, '⅓'], [.375, '⅜'], [.5, '½'], [.625, '⅝'], [2 / 3, '⅔'], [.75, '¾'], [.875, '⅞'], [1, '+']].find(([v]) => Math.abs(frac - v) < 0.02);
+  if (!hit) return String(+n.toFixed(2));
+  if (hit[1] === '+') return String(whole + 1);
+  return (whole || !hit[1] ? String(whole) : '') + hit[1];
+}
+function sumAmounts(list) {
+  list = (list || []).map(x => String(x || '').trim()).filter(Boolean);
+  if (list.length <= 1) return list[0] || '';
+  const groups = new Map(), raw = [];
+  for (const a of list) { const p = parseAmount(a); if (!p) { if (!raw.includes(a)) raw.push(a); continue; } const g = groups.get(p.key); if (g) g.n += p.n; else groups.set(p.key, p); }
+  const out = [...groups.values()].map(g => {
+    const many = g.n > 1 + 1e-9;
+    const u = g.unit === null ? g.label : _NOPLURAL.has(g.unit) ? g.unit : many ? (/(ch|sh|s|x)$/.test(g.unit) ? g.unit + 'es' : g.unit + 's') : g.unit;
+    return fmtAmount(g.n) + (u ? ' ' + u : '');
+  });
+  return out.concat(raw).join(' + ');
+}
+// the small line under a list item that a recipe put there: "5 · Pancakes, Quiche"
+function needText(m) {
+  const needs = Array.isArray(m && m.needs) ? m.needs.filter(x => x && (x.a || x.t)) : [];
+  if (!needs.length) return (m && m.need) || '';
+  const ts = [...new Set(needs.map(x => x.t).filter(Boolean))];
+  return [sumAmounts(needs.map(x => x.a)), ts.slice(0, 2).join(', ') + (ts.length > 2 ? ` +${ts.length - 2}` : '')].filter(Boolean).join(' · ');
+}
